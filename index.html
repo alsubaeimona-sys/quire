@@ -137,12 +137,19 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid 
 #mini .tb{width:36px;height:36px}
 .pick{display:flex;flex-direction:column;gap:4px;max-height:40vh;overflow:auto}
 .pick label{display:flex;gap:10px;align-items:center;margin:0!important;padding:9px 10px;border-radius:9px;background:var(--soft);color:var(--ink)!important;font-size:15px!important}
-.cover{background-size:cover;background-position:top center}
 .nbt{display:none;font-weight:600;font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .nb.pic .nbt{display:block}
 .nb.pic .cover span{display:none}
-.nb.pic .cover{border:1px solid var(--line);background-color:var(--soft)!important;background-size:contain;background-repeat:no-repeat;background-position:center}
+.nb.pic .cover{background:none!important;box-shadow:none;padding:0;overflow:visible;align-items:flex-end;justify-content:center}
 .nb.pic .cover::before{display:none}
+.nb.pic .cover img{display:block;max-width:100%;max-height:100%;border-radius:3px 8px 8px 3px;box-shadow:var(--shadow)}
+.pill{display:inline-flex;align-items:center;gap:7px;font-size:13px;font-weight:500;padding:8px 13px;border-radius:99px;background:var(--soft);color:var(--ink);white-space:nowrap;flex:none}
+.pill::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--muted);flex:none}
+.pill.ok::before{background:#2e9e5b}.pill.wait::before{background:#d99a1c}.pill.bad::before{background:var(--danger)}.pill.busy::before{background:var(--accent);animation:pulse 1s infinite}
+@keyframes pulse{50%{opacity:.25}}
+@media (prefers-reduced-motion:reduce){.pill.busy::before{animation:none}}
+#syncBar{max-width:1100px;margin:-12px auto 20px;height:6px;border-radius:3px;background:var(--soft);overflow:hidden}
+#syncBar i{display:block;height:100%;width:0;background:var(--accent);transition:width .3s}
 #toast{position:fixed;left:50%;bottom:calc(24px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);z-index:50;background:var(--ink);color:var(--chrome);padding:10px 16px;border-radius:10px;font-size:14px;max-width:calc(100vw - 32px);box-shadow:var(--shadow)}
 </style>
 
@@ -154,6 +161,7 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid 
       <button class="btn" id="bImport">Import a PDF</button>
       <button class="btn pri" id="bNew">New notebook</button>
     </div>
+    <div id="syncBar" hidden><i></i></div>
     <div class="shelf" id="shelf"></div>
     <div class="empty" id="empty" hidden><b>No notebooks yet</b>Start a notebook, or bring in a PDF to write on. The Margins button at the top adds writing room to every page.</div>
   </section>
@@ -244,8 +252,7 @@ let undo=[],redo=[],sel=null,act=null,editing=null,fitW=800;
 const stage=$('#stage'),pagesEl=$('#pages'),bar=$('#bar'),opts=$('#opts'),pop=$('#pop'),M=$('#modal');
 
 function toast(msg,ms){const t=$('#toast');t.textContent=msg;t.hidden=false;clearTimeout(toast.t);toast.t=setTimeout(()=>{t.hidden=true;},ms||2800);}
-function setStatus(s){const el=$('#status');if(!el)return;el.className=s==='retry'?'bad':'';
- el.textContent=s==='saving'?'Saving…':s==='retry'?'Not saved yet, retrying':Store.mode==='cloud'?'Saved':'Saved on this device';}
+function setStatus(s){const el=$('#status');if(!el)return;const st=s==='saving'?{t:'Saving…',c:'wait'}:s==='retry'?{t:'Not saved yet, retrying',c:'bad'}:Sync.short();el.textContent=st.t;el.className='pill '+st.c;}
 
 /* ---------- saving ---------- */
 let saveTimer=null,flushing=false;
@@ -565,7 +572,7 @@ function tbtn(a,icon,label,on,dis){return '<button class="tb'+(on?' on':'')+'" d
 function updateBar(){if(!nb)return;const n=nb.pages.indexOf(cur)+1;
  bar.innerHTML=tbtn('back','back','Back to notebooks')+'<span id="nbTitle"></span><span class="sep"></span>'+
   tbtn('undo','undo','Undo',false,!undo.length)+tbtn('redo','redo','Redo',false,!redo.length)+'<span class="sep"></span>'+
-  TOOLS.map(t=>tbtn('tool:'+t[0],t[0],t[1],T.tool===t[0])).join('')+'<span class="grow"></span><span id="status"></span>'+
+  TOOLS.map(t=>tbtn('tool:'+t[0],t[0],t[1],T.tool===t[0])).join('')+'<span class="grow"></span><button id="status" data-b="sync" title="Sync status. Tap to sync now."></button>'+
   '<button class="tb wide" data-b="margins" title="Margins">'+ico('margins')+'Margins</button>'+
   '<button class="tb wide" data-b="pages" title="Pages">'+ico('pages')+(n||1)+' / '+nb.pages.length+'</button>'+
   '<button class="tb wide" data-b="zoom" title="Zoom">'+(T.lockZoom?'Fits, locked':Math.round(T.zoom*100)+'%')+'</button>'+
@@ -605,7 +612,8 @@ const barClick=e=>{const b=e.target.closest('[data-b]');if(!b)return;const a=b.d
   else{T.lockZoom=false;setZoom(+z);}});
  else if(a==='pages')pagesPop(b);
  else if(a==='more')morePop(b);
- else if(a==='focus')setFocus(!focusOn);};
+ else if(a==='focus')setFocus(!focusOn);
+ else if(a==='sync')syncTap();};
 bar.addEventListener('click',barClick);$('#mini').addEventListener('click',barClick);
 
 /* ---------- pages + paper ---------- */
@@ -669,8 +677,8 @@ function renderLib(){const sh=$('#shelf');sh.textContent='';
  for(const b of lib.notebooks){const el=document.createElement('div');el.className='nb';
   el.innerHTML='<button class="cover" data-open="'+b.id+'" style="background:'+esc(b.cover)+'"><span></span></button><div class="nbt"></div><div class="nbmeta"><span>'+b.pages.length+(b.pages.length===1?' page':' pages')+'</span><button data-menu="'+b.id+'" aria-label="Rename or delete this notebook">⋯</button></div>';
   el.querySelector('.cover span').textContent=b.title;el.querySelector('.nbt').textContent=b.title;sh.appendChild(el);
-  const show=d=>{if(!d||!el.isConnected)return;const c=el.querySelector('.cover');c.style.backgroundImage='url('+d+')';el.classList.add('pic');};
-  coverQ=coverQ.then(()=>Store.get('c'+b.id)).then(r=>r.exists?r.data.d:makeCover(b)).then(show).catch(()=>{});}
+  const show=d=>{if(!d||!el.isConnected)return;const c=el.querySelector('.cover'),im=new Image();im.alt='';im.src=d;c.appendChild(im);el.classList.add('pic');};
+  coverQ=coverQ.then(()=>Store.get('c'+b.id)).then(r=>r.exists&&r.data.v===2?r.data.d:makeCover(b)).then(show).catch(()=>{});}
  $('#empty').hidden=lib.notebooks.length>0;
  $('#libStatus').textContent=Store.mode==='cloud'?'Saved to your Claude account. Opens on any device you sign in on.':'Saved on this device. Works with no internet. '+Sync.line();}
 $('#shelf').addEventListener('click',e=>{const o=e.target.closest('[data-open]');if(o){openNotebook(o.dataset.open);return;}
@@ -703,11 +711,12 @@ async function closeNotebook(quiet){if(focusOn)setFocus(false);commitText();clea
 let coverQ=Promise.resolve();
 function imgReady(src){return new Promise(res=>{if(getImg(src))return res();const im=IMG.get(src);let n=0;const t=setInterval(()=>{if(im.ok||++n>40){clearInterval(t);res();}},100);});}
 async function makeCover(b){try{const id=b.pages[0];if(!id)return null;const pg=(nb&&nb.id===b.id&&pages.get(id))||await readPage(id);if(!pg)return null;
-  if(!pg.bg&&!pg.items.length){const o=await Store.get('c'+b.id);if(o.exists)await Store.del('c'+b.id);return null;}
+  // Only a printed first page (a PDF page or a picture) becomes the cover. Handwritten notebooks keep their colored cover.
+  if(!pg.bg&&!pg.items.some(i=>i.t==='img')){const o=await Store.get('c'+b.id);if(o.exists)await Store.del('c'+b.id);return null;}
   const srcs=[];if(pg.bg)srcs.push(pg.bg);for(const it of pg.items)if(it.t==='img')srcs.push(it.src);await Promise.all(srcs.map(imgReady));
-  const tw=pg.m[0]+pg.w+pg.m[2],th=pg.m[1]+pg.h+pg.m[3],k=360/tw,c=document.createElement('canvas');c.width=360;c.height=Math.round(th*k);
-  const x=c.getContext('2d');x.setTransform(k,0,0,k,pg.m[0]*k,pg.m[1]*k);drawPaper(x,pg);drawItems(x,pg,pg.items);
-  const d=c.toDataURL('image/jpeg',.72),old=await Store.get('c'+b.id);if(!old.exists||old.data.d!==d)await Store.set('c'+b.id,{d});return d;}catch(e){return null;}}
+  const k=640/pg.w,c=document.createElement('canvas');c.width=640;c.height=Math.round(pg.h*k);   // the page itself, without added margins
+  const x=c.getContext('2d');x.setTransform(k,0,0,k,0,0);x.beginPath();x.rect(0,0,pg.w,pg.h);x.clip();drawPaper(x,Object.assign({},pg,{m:[0,0,0,0]}));drawItems(x,pg,pg.items);
+  const d=c.toDataURL('image/jpeg',.8),old=await Store.get('c'+b.id);if(!old.exists||old.data.d!==d)await Store.set('c'+b.id,{d,v:2});return d;}catch(e){return null;}}
 /* jump from a clip to the page it was taken from */
 async function goSource(f){const b=lib.notebooks.find(x=>x.id===f.nb);if(!b){toast('The notebook this came from is no longer here.',4000);return;}
  await closeNotebook(true);await openNotebook(b.id);if(nb&&nb.id===b.id){if(pages.has(f.pg))requestAnimationFrame(()=>goPage(f.pg));else toast('That page is no longer in the notebook.',4000);}}
@@ -755,10 +764,21 @@ const Sync={token:null,exp:0,meta:null,q:null,busy:false,err:'',stale:false,
  valid(){return !!this.token&&Date.now()<this.exp-60000;},
  async load(){if(this.meta||Store.mode!=='local')return;const m=await Store.get('~sync');this.meta=m.exists?m.data:{files:{},folder:'',inited:false};const q=await Store.get('~syncq');this.q=new Set(q.exists?q.data.k:[]);},
  touch(k){if(k[0]==='~'||!this.q)return;this.q.add(k);clearTimeout(this.qt);this.qt=setTimeout(()=>Store._set('~syncq',{k:[...this.q]}).catch(()=>{}),300);
-  if(this.on()){clearTimeout(this.st);this.st=setTimeout(()=>{if(this.valid())this.run();else this.paint();},6000);}},
+  if(this.on()){clearTimeout(this.st);this.st=setTimeout(()=>{if(this.valid())this.run();else this.paint();},3000);}},
  line(){if(!this.on())return'';if(this.busy)return(this.stage||'Syncing with Drive')+'… '+(this.prog||'');if(this.err)return'Drive sync did not finish. Tap Sync to try again.';
   const n=this.q?this.q.size:0;if(!this.valid())return(n?'Changes are waiting. ':'')+'Tap Sync to connect to Drive.';return n?'Changes are waiting to sync.':'Synced with Drive. Syncs by itself while Quire is open.';},
- paint(){const b=$('#bSync');if(b)b.hidden=!this.on();const el=$('#libStatus');if(el&&!nb&&Store.mode==='local'&&!$('#bNew').disabled)el.textContent='Saved on this device. Works with no internet. '+this.line();},
+ // one short status, shown as a colored dot + words on the shelf and in the notebook toolbar
+ short(){if(!this.on())return{t:'Saved on this device',c:''};const n=this.q?this.q.size:0;
+  if(this.busy)return{t:(this.stage==='Sending notes to Drive'?'Sending ':this.stage==='Getting notes from Drive'?'Getting ':this.stage==='Comparing pages'?'Checking ':'Syncing ')+(this.pt?this.pn+' of '+this.pt:'…'),c:'busy'};
+  if(!navigator.onLine)return{t:'Offline. Saved here'+(n?', '+n+' to send':''),c:''};
+  if(this.err)return{t:'Sync failed. Tap to retry',c:'bad'};
+  if(!this.valid())return{t:n?n+' not sent yet. Tap to sync':'Tap to sync',c:'wait'};
+  if(n)return{t:'Sending '+n+' soon',c:'wait'};
+  const m=this.last?Math.round((Date.now()-this.last)/6e4):-1;return{t:m<0?'Synced':m<1?'Synced just now':'Synced '+m+' min ago',c:'ok'};},
+ paint(){const b=$('#bSync'),st=this.short();if(b){b.hidden=!this.on();b.textContent=st.t;b.className='pill '+st.c;}
+  const bar=$('#syncBar');if(bar){const show=this.busy&&this.pt>5;bar.hidden=!show;if(show)bar.firstChild.style.width=Math.round(100*this.pn/this.pt)+'%';}
+  const el=$('#libStatus');if(el&&!nb&&Store.mode==='local'&&!$('#bNew').disabled)el.textContent='Saved on this device. Works with no internet. '+this.line();
+  if(nb&&!dirty.size&&!libDirty&&!flushing)setStatus('saved');},
  keep(t,sec){this.token=t;this.exp=Date.now()+(+sec||3000)*1000;try{sessionStorage.setItem('quire-tok',JSON.stringify({t,e:this.exp}));}catch(e){}},
  redirect(silent){const st=uid()+uid();try{localStorage.setItem('quire-oauth',st);}catch(e){}
   const back=location.origin+location.pathname.replace(/index\.html$/,'');
@@ -795,34 +815,43 @@ const Sync={token:null,exp:0,meta:null,q:null,busy:false,err:'',stale:false,
   if(r.status===404){if(id)return this.upload(name,obj,null);throw new Error('drive 404');}return r.json();},
  async download(id){const r=await this.api('drive/v3/files/'+id+'?alt=media');if(!r.ok)throw new Error('drive 404');return r.json();},
  saveMeta(){return Store._set('~sync',this.meta).then(()=>Store._set('~syncq',{k:[...this.q]})).catch(()=>{});},
- async pool(items,n,fn){let i=0,done=0;const tot=items.length;this.prog=tot?'0 of '+tot:'';this.paint();
-  const w=async()=>{while(i<items.length){const it=items[i++];await fn(it);done++;this.prog=done+' of '+tot;this.paint();if(done%8===0)await this.saveMeta();}};
-  await Promise.all(Array.from({length:Math.min(n,tot)},w));this.prog='';},
- async run(){if(this.busy||!this.on()||!this.valid())return;this.busy=true;this.err='';this.stage='Checking Drive';this.prog='';this.paint();let pulled=0,libIn=false;const seen=[];
+ async pool(items,n,fn){let i=0;const tot=items.length;this.pn=0;this.pt=tot;this.prog=tot?'0 of '+tot:'';this.paint();
+  const w=async()=>{while(i<items.length){const it=items[i++];await fn(it);this.pn++;this.prog=this.pn+' of '+tot;this.paint();if(this.pn%12===0)await this.saveMeta();}};
+  await Promise.all(Array.from({length:Math.min(n,tot)},w));this.prog='';this.pt=0;},
+ async run(){if(this.busy||!this.on()||!this.valid())return;this.busy=true;this.err='';this.stage='Checking Drive';this.prog='';this.pn=this.pt=0;this.paint();let pulled=0,libIn=false;const seen=[];
   try{await this.ensureFolder();
-   if(!this.meta.inited){for(const k of await Store.keys())if(String(k)[0]!=='~')this.q.add(k);this.meta.inited=true;}
    const R=new Map((await this.list()).map(f=>[f.name.replace(/\.json$/,''),f])),F=this.meta.files,pulls=[],clash=[];let rl=null;
+   // First sync on this device: send only what Drive does not have. Never re-send a copy Drive already holds.
+   if(!this.meta.inited){for(const k0 of await Store.keys()){const k=String(k0),f=R.get(k);if(k[0]==='~')continue;
+     if(!f||k[0]==='p'||k==='lib')this.q.add(k);else if(!F[k])F[k]={id:f.id,m:f.modifiedTime};}
+    this.meta.inited=true;await this.saveMeta();}
    for(const[k,f]of R){const kn=F[k];if(kn&&kn.m===f.modifiedTime){kn.id=f.id;continue;}
     if(k==='lib'){rl=f;continue;}
-    if(this.q.has(k)){if(k[0]==='p')clash.push([k,f]);else F[k]={id:f.id,m:''};continue;}
+    if(this.q.has(k)){if(k[0]==='p')clash.push([k,f]);else if(k[0]==='i'){this.q.delete(k);F[k]={id:f.id,m:f.modifiedTime};}else F[k]={id:f.id,m:''};continue;}   // pictures never change: if Drive has it, do not send it again
     pulls.push([k,f]);}
    if(pulls.length)this.stage='Getting notes from Drive';
-   await this.pool(pulls,4,async([k,f])=>{try{await Store._set(k,await this.download(f.id));F[k]={id:f.id,m:f.modifiedTime};pulled++;if(k[0]==='p')seen.push(k.slice(1));}catch(e){if(e.message!=='drive 404')throw e;}});
-   // the same page changed here and on another device: keep the writing from both
-   for(const[k,f]of clash){try{const rd=await this.download(f.id),ld=await Store.get(k);
-     if(ld.exists){const li=JSON.parse(ld.data.s||'[]'),have=new Set(li.map(i=>JSON.stringify(i))),add=JSON.parse(rd.s||'[]').filter(i=>!have.has(JSON.stringify(i)));
-      if(add.length){await Store._set(k,Object.assign({},ld.data,{s:JSON.stringify(add.concat(li)),n:1}));seen.push(k.slice(1));pulled++;}}}
-    catch(e){if(e.message==='auth')throw e;}F[k]={id:f.id,m:''};}
-   if(rl){const rj=JSON.parse((await this.download(rl.id)).json);mergeLib(rj);if(nb){const x=lib.notebooks.find(b=>b.id===nb.id);if(x)nb=x;}
-    await Store._set('lib',{v:1,json:JSON.stringify(lib)});F.lib={id:rl.id,m:this.q.has('lib')?'':rl.modifiedTime};libIn=true;}
+   await this.pool(pulls,6,async([k,f])=>{try{await Store._set(k,await this.download(f.id));F[k]={id:f.id,m:f.modifiedTime};pulled++;if(k[0]==='p')seen.push(k.slice(1));}catch(e){if(e.message!=='drive 404')throw e;}});
+   // the same page changed here and on another device: keep the writing from both; identical copies are left alone
+   if(clash.length)this.stage='Comparing pages';
+   await this.pool(clash,6,async([k,f])=>{let same=false;try{const rd=await this.download(f.id),ld=await Store.get(k);
+     if(ld.exists){const rs=rd.s||'[]',ls=ld.data.s||'[]';
+      if(rs===ls&&JSON.stringify(rd.m)===JSON.stringify(ld.data.m)&&rd.tpl===ld.data.tpl&&rd.paper===ld.data.paper)same=true;
+      else{const li=JSON.parse(ls),have=new Set(li.map(i=>JSON.stringify(i))),add=JSON.parse(rs).filter(i=>!have.has(JSON.stringify(i)));
+       if(add.length){await Store._set(k,Object.assign({},ld.data,{s:JSON.stringify(add.concat(li)),n:1}));seen.push(k.slice(1));pulled++;}}}}
+    catch(e){if(e.message==='auth')throw e;}
+    if(same){this.q.delete(k);F[k]={id:f.id,m:f.modifiedTime};}else F[k]={id:f.id,m:''};});
+   if(rl){const rj=JSON.parse((await this.download(rl.id)).json);mergeLib(rj);if(nb){const x=lib.notebooks.find(z=>z.id===nb.id);if(x)nb=x;}
+    const norm=l=>JSON.stringify([(l.notebooks||[]).map(z=>JSON.stringify(z)).sort(),Object.keys(l.deleted||{}).sort()]),same=norm(lib)===norm(rj)&&!libDirty;
+    await Store._set('lib',{v:1,json:JSON.stringify(lib)});if(same)this.q.delete('lib');else if(norm(lib)!==norm(rj))this.q.add('lib');
+    F.lib={id:rl.id,m:this.q.has('lib')?'':rl.modifiedTime};libIn=true;}
    for(const k of Object.keys(F))if(!R.has(k)&&!this.q.has(k)){await Store._del(k);delete F[k];pulled++;}
    const one=async k=>{this.q.delete(k);try{const r=await Store.get(k),kn=F[k];
      if(!r.exists){if(kn&&kn.id)await this.api('drive/v3/files/'+kn.id,{method:'DELETE'});delete F[k];}
      else{const u=await this.upload(k+'.json',r.data,kn&&kn.id);F[k]={id:u.id,m:u.modifiedTime};}}catch(e){this.q.add(k);throw e;}};
    const ups=[...this.q].filter(k=>k!=='lib');if(ups.length)this.stage='Sending notes to Drive';
-   await this.pool(ups,3,one);if(this.q.has('lib'))await one('lib');
+   await this.pool(ups,5,one);if(this.q.has('lib'))await one('lib');
   }catch(e){this.err=e.message||'failed';if(e.message==='auth')this.err='';}
-  await this.saveMeta();this.busy=false;this.stage='';this.prog='';this.last=Date.now();
+  await this.saveMeta();this.busy=false;this.stage='';this.prog='';this.pt=0;if(!this.err)this.last=Date.now();
   try{if(pulled){for(const[k,im]of IMG)if(!im.ok)IMG.delete(k);renderAllSoon();}if(nb)await refreshOpen(seen);else if(pulled||libIn)renderLib();}catch(e){}
   this.paint();}};
 function lock(denied){return new Promise(()=>{M.innerHTML='<div class="card"><h2>Quire</h2><p id="lockMsg"></p><div class="acts"><button class="btn pri" id="lockBtn">Sign in with Google</button></div></div>';M.hidden=false;M.onclick=null;
@@ -831,11 +860,13 @@ function lock(denied){return new Promise(()=>{M.innerHTML='<div class="card"><h2
   try{await Sync.authNow();if(!(await Sync.allowed())){Sync.drop();msg.textContent='That Google account cannot open Quire. Try a different one.';return;}
    try{localStorage.setItem('quire-unlocked','1');}catch(e){}location.reload();}
   catch(e){msg.textContent='Sign-in did not finish. Try again.';}};});}
-$('#bSync').addEventListener('click',async()=>{if(Sync.busy){toast('Still syncing. Keep Quire open until it finishes.');return;}
+async function syncTap(){if(!Sync.on())return;if(Sync.busy){toast('Still syncing. Keep Quire open until it finishes.');return;}
  if(!Sync.valid()){if(!navigator.onLine){toast('No internet. Your notes are safe on this device.',4000);return;}
   try{await Sync.authNow();if(!(await Sync.allowed())){Sync.drop();toast('That Google account cannot open Quire.',4000);return;}}
   catch(e){toast('Sign-in did not finish. Try again.',4000);return;}}
- await Sync.run();toast(Sync.err?'Drive sync did not finish. Tap Sync to try again.':'Synced with Drive.',4000);});
+ await Sync.run();toast(Sync.err?'Drive sync did not finish. Tap to try again.':'Synced with Drive.',4000);}
+$('#bSync').addEventListener('click',syncTap);
+setInterval(()=>Sync.paint(),30000);window.addEventListener('online',()=>{Sync.paint();if(Sync.valid())Sync.run();});window.addEventListener('offline',()=>Sync.paint());
 setInterval(()=>{if(Sync.on()&&Sync.valid()&&!Sync.busy&&!document.hidden&&!act&&!editing)Sync.run();},90000);
 document.addEventListener('visibilitychange',()=>{if(document.hidden||!Sync.on()||Sync.meta===null)return;if(Sync.valid())Sync.run();else if(!nb&&unlocked())Sync.silent();});
 

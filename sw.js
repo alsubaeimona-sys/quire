@@ -1,5 +1,5 @@
 // Quire offline cache. Bump VERSION whenever index.html changes.
-const VERSION = 'quire-v9';
+const VERSION = 'quire-v12';
 const SHELL = ['./', 'index.html', 'config.js', 'manifest.webmanifest', 'icon-180.png', 'icon-512.png'];
 const EXTRA = [
   'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js',
