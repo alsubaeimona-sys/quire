@@ -746,7 +746,7 @@ function updateOpts(){const t=T.tool;let h='';
  else if(t==='lasso')h='<span class="lbl">Circle things to select. Drag to move, pull the corner dot to resize. Tap a picture or text to pick it.</span>';
  else if(t==='tape')h=swatches(TAPE_COLORS,T.tape.c,'tape.c')+'<span class="lbl">Drag to lay tape over an answer. Tap tape to peek under it.</span>';
  else if(t==='clip')h='<span class="lbl">Drag a box around anything on the page. It is saved as a picture in </span>'+destBtn();
- else if(t==='seltext')h='<button class="btn" data-read="1">'+(RD.on?'Stop listening':'Listen from this page')+'</button>'+seg(RATES.map(r=>[r,r+'x']),(T.rd&&T.rd.r)||'1','rd.r')+seg([['st','Natural voice'],['kk','Kokoro (slow)'],['sys','Device voice']],rdNat()?rdEng():'sys','rd.v')+(rdNat()&&rdEng()==='st'?'<button class="btn" data-voice="1">Voice: '+VOICES.find(v=>v[0]===rdStyle())[1]+'</button>':'')+'<span class="lbl">Tap a word to listen from there. Drag over words to Copy or Send them. PDFs only; scanned pages have no text. Send goes to </span>'+destBtn();
+ else if(t==='seltext')h='<button class="btn" data-read="1">'+(RD.on?'Stop listening':'Listen from this page')+'</button>'+seg(RATES.map(r=>[r,r+'x']),(T.rd&&T.rd.r)||'1','rd.r')+'<button class="btn" data-voice="1">Voice: '+VOICES.find(v=>v[0]===rdStyle())[1]+'</button><span class="lbl">Send goes to </span>'+destBtn();
  else if(t==='laser')h='<span class="lbl">Points without leaving a mark.</span>';
  opts.innerHTML=h;}
 function destBtn(){const d=clipDefault();return'<button class="btn" data-dest="1">'+esc(d?d.title:'Pick a notebook')+' · change</button>';}
@@ -1003,7 +1003,7 @@ function searchPop(anchor){openPop(anchor,'<h3>Search this notebook</h3><input t
 /* ---------- listen: read aloud from any sentence, light it up, keep going page after page ---------- */
 const RD={on:false,paused:false,run:0,q:[],i:0,next:0,done:false,loading:false,bufs:new Map(),asked:new Set(),src:null,utt:null,tok:0,uid:0,wait:false,heard:false,userT:0};
 let ttsW=null,actx=null;const RTX=new Map();
-const rdRate=()=>+((T.rd&&T.rd.r)||1)||1,rdNat=()=>!(T.rd&&T.rd.v==='sys'),rdEng=()=>T.rd&&T.rd.v==='kk'?'kk':'st';
+const rdRate=()=>+((T.rd&&T.rd.r)||1)||1,rdNat=()=>!sysOnly,rdEng=()=>'st';let sysOnly=false;   // sysOnly: the natural voice failed or was declined, so this visit uses the device voice
 const VOICES=[['F1','Woman 1'],['F2','Woman 2'],['F3','Woman 3'],['F4','Woman 4'],['F5','Woman 5'],['M1','Man 1'],['M2','Man 2'],['M3','Man 3'],['M4','Man 4'],['M5','Man 5']],rdStyle=()=>(T.rd&&VOICES.some(v=>v[0]===T.rd.s)&&T.rd.s)||'F1';
 function readUI(){playerUI();if(nb&&T.tool==='seltext')updateOpts();}
 function splitRead(text){const bits=text.match(/[^.!?]+[.!?]*\s*/g)||[text],parts=[];for(const b of bits){if(parts.length&&(parts[parts.length-1]+b).length<220)parts[parts.length-1]+=b;else parts.push(b);}return parts.map(x=>x.trim()).filter(Boolean);}
@@ -1039,9 +1039,9 @@ function stopRead(){const was=RD.on;rdHalt();RD.run++;RD.on=false;RD.paused=fals
  if(ttsW)ttsW.postMessage({type:'clear'});try{if(actx&&actx.state==='suspended')actx.resume();}catch(e){}
  if(was){markRead(null);syncText();readUI();}}
 function rdAudio(){const AC=window.AudioContext||window.webkitAudioContext;if(!AC||!window.Worker)return false;try{actx=actx||new AC();actx.resume();try{if(navigator.audioSession)navigator.audioSession.type='playback';}catch(e){}return true;}catch(e){return false;}}
-function useSys(){T.rd=T.rd||{r:'1'};T.rd.v='sys';savePrefs();}
+function useSys(){sysOnly=true;}
 // start reading at the sentence that holds place `off` on page `pid`, then carry on to the end of the notebook
-async function listenFrom(pid,off){if(!nb)return;stopRead();
+async function listenFrom(pid,off){if(!nb)return;stopRead();sysOnly=false;
  if(rdNat()&&!rdAudio())useSys();   // sound has to be unlocked inside the tap, before any waiting
  if(!rdNat()){if(!('speechSynthesis'in window)){toast('This browser cannot read aloud.',4000);return;}try{speechSynthesis.speak(new SpeechSynthesisUtterance(' '));}catch(e){}}
  const kk=rdEng()==='kk',key=kk?'quire-natvoice':'quire-fastvoice',mb=kk?'90':'260';let ok=false;try{ok=localStorage.getItem(key)==='1';}catch(e){}
@@ -1153,7 +1153,7 @@ async function refreshOpen(ids){if(!nb)return;const key=i=>JSON.stringify(i);
  updateBar();}
 
 /* ---------- Google: lock screen + Drive sync ---------- */
-const APPV=31,CFG=window.QUIRE||{},GSI='https://accounts.google.com/gsi/client';
+const APPV=32,CFG=window.QUIRE||{},GSI='https://accounts.google.com/gsi/client';
 const unlocked=()=>{try{return localStorage.getItem('quire-unlocked')==='1';}catch(e){return false;}};
 function mergeLib(remote){const del=Object.assign({},remote.deleted,lib.deleted),by=new Map();
  for(const b of lib.notebooks)by.set(b.id,b);
