@@ -679,15 +679,25 @@ const Sync={token:null,exp:0,meta:null,q:null,busy:false,err:'',stale:false,
  async load(){if(this.meta||Store.mode!=='local')return;const m=await Store.get('~sync');this.meta=m.exists?m.data:{files:{},folder:'',inited:false};const q=await Store.get('~syncq');this.q=new Set(q.exists?q.data.k:[]);},
  touch(k){if(k[0]==='~'||!this.q)return;this.q.add(k);clearTimeout(this.qt);this.qt=setTimeout(()=>Store._set('~syncq',{k:[...this.q]}).catch(()=>{}),300);
   if(this.on()){clearTimeout(this.st);this.st=setTimeout(()=>{if(this.valid())this.run();else this.paint();},6000);}},
- line(){if(!this.on())return'';if(this.busy)return'Syncing with Drive…';if(this.err)return'Drive sync did not finish. Tap Sync to try again.';
+ line(){if(!this.on())return'';if(this.busy)return(this.stage||'Syncing with Drive')+'… '+(this.prog||'');if(this.err)return'Drive sync did not finish. Tap Sync to try again.';
   const n=this.q?this.q.size:0;if(!this.valid())return(n?'Changes are waiting. ':'')+'Tap Sync to connect to Drive.';return n?'Changes are waiting to sync.':'Synced with Drive.';},
  paint(){const b=$('#bSync');if(b)b.hidden=!this.on();const el=$('#libStatus');if(el&&!nb&&Store.mode==='local'&&!$('#bNew').disabled)el.textContent='Saved on this device. Works with no internet. '+this.line();},
- authNow(){return new Promise((res,rej)=>{if(!(window.google&&google.accounts&&google.accounts.oauth2))return rej(new Error('notready'));
+ keep(t,sec){this.token=t;this.exp=Date.now()+(+sec||3000)*1000;try{sessionStorage.setItem('quire-tok',JSON.stringify({t,e:this.exp}));}catch(e){}},
+ redirect(){const st=uid()+uid();try{localStorage.setItem('quire-oauth',st);}catch(e){}
+  const back=location.origin+location.pathname.replace(/index\.html$/,'');
+  location.assign('https://accounts.google.com/o/oauth2/v2/auth?response_type=token&client_id='+encodeURIComponent(CFG.clientId)+'&redirect_uri='+encodeURIComponent(back)+'&scope='+encodeURIComponent('https://www.googleapis.com/auth/drive.file')+'&state='+st);},
+ // Small Google window first; if the browser blocks it, go to Google's page and come back.
+ authNow(){return new Promise((res,rej)=>{if(!(window.google&&google.accounts&&google.accounts.oauth2)){this.redirect();return;}
   google.accounts.oauth2.initTokenClient({client_id:CFG.clientId,scope:'https://www.googleapis.com/auth/drive.file',prompt:'',
-   callback:r=>{if(r.error)return rej(new Error(r.error));this.token=r.access_token;this.exp=Date.now()+(+r.expires_in||3000)*1000;res();},
-   error_callback:e=>rej(new Error((e&&e.type)||'popup'))}).requestAccessToken();});},
+   callback:r=>{if(r.error)return rej(new Error(r.error));this.keep(r.access_token,r.expires_in);res();},
+   error_callback:e=>{if(e&&e.type==='popup_failed_to_open')this.redirect();else rej(new Error((e&&e.type)||'popup'));}}).requestAccessToken();});},
+ takeToken(){try{const h=new URLSearchParams(location.hash.slice(1)),t=h.get('access_token');
+   if(t||h.get('error'))history.replaceState(null,'',location.pathname+location.search);
+   if(t&&h.get('state')&&h.get('state')===localStorage.getItem('quire-oauth')){this.keep(t,h.get('expires_in'));this.fresh=true;localStorage.removeItem('quire-oauth');}
+   else{const k=JSON.parse(sessionStorage.getItem('quire-tok')||'null');if(k&&k.e>Date.now()+60000){this.token=k.t;this.exp=k.e;}}}catch(e){}},
+ drop(){this.token=null;try{sessionStorage.removeItem('quire-tok');}catch(e){}},
  async api(path,opt){const o=Object.assign({},opt);o.headers=Object.assign({Authorization:'Bearer '+this.token},opt&&opt.headers);
-  const r=await fetch('https://www.googleapis.com/'+path,o);if(r.status===401){this.token=null;throw new Error('auth');}if(!r.ok&&r.status!==404)throw new Error('drive '+r.status);return r;},
+  const r=await fetch('https://www.googleapis.com/'+path,o);if(r.status===401){this.drop();throw new Error('auth');}if(!r.ok&&r.status!==404)throw new Error('drive '+r.status);return r;},
  async allowed(){const j=await(await this.api('drive/v3/about?fields=user(emailAddress)')).json(),e=String(j.user.emailAddress).toLowerCase();
   const h=[...new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(e)))].map(b=>b.toString(16).padStart(2,'0')).join('');return !CFG.emailHash||h===CFG.emailHash;},
  async ensureFolder(){
@@ -703,35 +713,49 @@ const Sync={token:null,exp:0,meta:null,q:null,busy:false,err:'',stale:false,
   const r=await this.api('upload/drive/v3/files'+(id?'/'+id:'')+'?uploadType=multipart&fields=id,modifiedTime',{method:id?'PATCH':'POST',headers:{'Content-Type':'multipart/related; boundary='+b},body});
   if(r.status===404){if(id)return this.upload(name,obj,null);throw new Error('drive 404');}return r.json();},
  async download(id){const r=await this.api('drive/v3/files/'+id+'?alt=media');if(!r.ok)throw new Error('drive 404');return r.json();},
- async run(){if(this.busy||!this.on()||!this.valid())return;this.busy=true;this.err='';this.paint();let pulled=0,libIn=false;
+ saveMeta(){return Store._set('~sync',this.meta).then(()=>Store._set('~syncq',{k:[...this.q]})).catch(()=>{});},
+ async pool(items,n,fn){let i=0,done=0;const tot=items.length;this.prog=tot?'0 of '+tot:'';this.paint();
+  const w=async()=>{while(i<items.length){const it=items[i++];await fn(it);done++;this.prog=done+' of '+tot;this.paint();if(done%8===0)await this.saveMeta();}};
+  await Promise.all(Array.from({length:Math.min(n,tot)},w));this.prog='';},
+ async run(){if(this.busy||!this.on()||!this.valid())return;this.busy=true;this.err='';this.stage='Checking Drive';this.prog='';this.paint();let pulled=0,libIn=false;
   try{await this.ensureFolder();
    if(!this.meta.inited){for(const k of await Store.keys())if(String(k)[0]!=='~')this.q.add(k);this.meta.inited=true;}
-   const R=new Map((await this.list()).map(f=>[f.name.replace(/\.json$/,''),f])),F=this.meta.files;
+   const R=new Map((await this.list()).map(f=>[f.name.replace(/\.json$/,''),f])),F=this.meta.files,pulls=[];let rl=null;
    for(const[k,f]of R){const kn=F[k];if(kn&&kn.m===f.modifiedTime){kn.id=f.id;continue;}
-    if(this.q.has(k)){if(k==='lib'){try{mergeLib(JSON.parse((await this.download(f.id)).json));await Store._set('lib',{v:1,json:JSON.stringify(lib)});libIn=true;}catch(e){}}F[k]={id:f.id,m:''};continue;}
-    await Store._set(k,await this.download(f.id));F[k]={id:f.id,m:f.modifiedTime};pulled++;if(k==='lib')libIn=true;}
+    if(k==='lib'){rl=f;continue;}
+    if(this.q.has(k)){F[k]={id:f.id,m:''};continue;}
+    pulls.push([k,f]);}
+   this.stage='Getting notes from Drive';
+   await this.pool(pulls,4,async([k,f])=>{try{await Store._set(k,await this.download(f.id));F[k]={id:f.id,m:f.modifiedTime};pulled++;}catch(e){if(e.message!=='drive 404')throw e;}});
+   if(rl){if(this.q.has('lib')){try{mergeLib(JSON.parse((await this.download(rl.id)).json));await Store._set('lib',{v:1,json:JSON.stringify(lib)});}catch(e){}F.lib={id:rl.id,m:''};}
+    else{await Store._set('lib',await this.download(rl.id));F.lib={id:rl.id,m:rl.modifiedTime};}libIn=true;}
    for(const k of Object.keys(F))if(!R.has(k)&&!this.q.has(k)){await Store._del(k);delete F[k];pulled++;}
-   for(const k of[...this.q]){this.q.delete(k);try{const r=await Store.get(k),kn=F[k];
+   const one=async k=>{this.q.delete(k);try{const r=await Store.get(k),kn=F[k];
      if(!r.exists){if(kn&&kn.id)await this.api('drive/v3/files/'+kn.id,{method:'DELETE'});delete F[k];}
-     else{const u=await this.upload(k+'.json',r.data,kn&&kn.id);F[k]={id:u.id,m:u.modifiedTime};}}catch(e){this.q.add(k);throw e;}}
+     else{const u=await this.upload(k+'.json',r.data,kn&&kn.id);F[k]={id:u.id,m:u.modifiedTime};}}catch(e){this.q.add(k);throw e;}};
+   this.stage='Sending notes to Drive';
+   await this.pool([...this.q].filter(k=>k!=='lib'),3,one);if(this.q.has('lib'))await one('lib');
   }catch(e){this.err=e.message||'failed';if(e.message==='auth')this.err='';}
-  try{await Store._set('~sync',this.meta);await Store._set('~syncq',{k:[...this.q]});}catch(e){}
-  this.busy=false;
-  if(pulled||libIn){for(const[k,im]of IMG)if(!im.ok)IMG.delete(k);if(nb){this.stale=true;renderAllSoon();}else{await loadLib();renderLib();}}
+  await this.saveMeta();this.busy=false;this.stage='';this.prog='';
+  try{if(pulled||libIn){for(const[k,im]of IMG)if(!im.ok)IMG.delete(k);if(nb){this.stale=true;renderAllSoon();}else{await loadLib();renderLib();}}}catch(e){}
   this.paint();}};
-function lock(){return new Promise(res=>{M.innerHTML='<div class="card"><h2>Quire</h2><p id="lockMsg">Sign in with your Google account to open your notebooks. You do this once on each device.</p><div class="acts"><button class="btn pri" id="lockBtn">Sign in with Google</button></div></div>';M.hidden=false;M.onclick=null;
- $('#lockBtn').onclick=async()=>{const msg=$('#lockMsg');try{await Sync.authNow();if(!(await Sync.allowed())){Sync.token=null;msg.textContent='That Google account cannot open Quire.';return;}
-   try{localStorage.setItem('quire-unlocked','1');}catch(e){}unbusy();res();}
-  catch(e){msg.textContent=e.message==='notready'?(navigator.onLine?'Still connecting to Google. Tap again in a moment.':'Connect to the internet once to sign in.'):'Sign-in did not finish. Try again.';}};});}
-$('#bSync').addEventListener('click',async()=>{if(Sync.busy)return;
- if(!Sync.valid()){try{await Sync.authNow();if(!(await Sync.allowed())){Sync.token=null;toast('That Google account cannot open Quire.',4000);return;}}
-  catch(e){toast(e.message==='notready'?(navigator.onLine?'Still connecting to Google. Tap Sync again in a moment.':'No internet. Your notes are safe on this device.'):'Sign-in did not finish. Try again.',4000);return;}}
- await Sync.run();if(Sync.err)toast('Drive sync did not finish. Try again.',4000);});
+function lock(denied){return new Promise(()=>{M.innerHTML='<div class="card"><h2>Quire</h2><p id="lockMsg"></p><div class="acts"><button class="btn pri" id="lockBtn">Sign in with Google</button></div></div>';M.hidden=false;M.onclick=null;
+ const msg=$('#lockMsg');msg.textContent=denied?'That Google account cannot open Quire. Try a different one.':'Sign in with your Google account to open your notebooks. You do this once on each device.';
+ $('#lockBtn').onclick=async()=>{if(!navigator.onLine){msg.textContent='Connect to the internet once to sign in.';return;}
+  try{await Sync.authNow();if(!(await Sync.allowed())){Sync.drop();msg.textContent='That Google account cannot open Quire. Try a different one.';return;}
+   try{localStorage.setItem('quire-unlocked','1');}catch(e){}location.reload();}
+  catch(e){msg.textContent='Sign-in did not finish. Try again.';}};});}
+$('#bSync').addEventListener('click',async()=>{if(Sync.busy){toast('Still syncing. Keep Quire open until it finishes.');return;}
+ if(!Sync.valid()){if(!navigator.onLine){toast('No internet. Your notes are safe on this device.',4000);return;}
+  try{await Sync.authNow();if(!(await Sync.allowed())){Sync.drop();toast('That Google account cannot open Quire.',4000);return;}}
+  catch(e){toast('Sign-in did not finish. Try again.',4000);return;}}
+ await Sync.run();toast(Sync.err?'Drive sync did not finish. Tap Sync to try again.':'Synced with Drive.',4000);});
 
 /* ---------- start ---------- */
 async function loadLib(){for(let i=0;i<4;i++){const r=await Store.get('lib');if(r.exists){try{lib=JSON.parse(r.data.json);}catch(e){lib={notebooks:[]};}return true;}if(!r.cache)return true;await sleep(1500);}return false;}
 async function start(forceLocal){$('#shelf').textContent='';$('#empty').hidden=true;$('#libStatus').textContent='Opening your notebooks…';$('#bNew').disabled=$('#bImport').disabled=true;
- let ok=false;try{await Store.init(forceLocal);if(Store.mode!=='failed'){await Sync.load();if(Sync.on()){loadScript(GSI).catch(()=>{});if(!unlocked())await lock();}ok=await loadLib();}}catch(e){ok=false;}
+ let ok=false;try{await Store.init(forceLocal);if(Store.mode!=='failed'){await Sync.load();if(Sync.on()){loadScript(GSI).catch(()=>{});Sync.takeToken();let denied=false;if(Sync.fresh&&!(await Sync.allowed().catch(()=>false))){Sync.drop();denied=true;}
+   if(!unlocked()){if(Sync.valid()){try{localStorage.setItem('quire-unlocked','1');}catch(e){}}else await lock(denied);}}ok=await loadLib();}}catch(e){ok=false;}
  if(!ok){$('#libStatus').textContent='Could not reach your saved notebooks.';
   const r=await ask('<h2>Could not reach your notebooks</h2><p>Your saved notebooks did not load. Nothing has been changed or lost. Check your connection and try again.</p><div class="acts"><button class="btn" data-m="no">Use this device only</button><button class="btn pri" data-m="ok">Try again</button></div>');
   return start(!r);}
