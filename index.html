@@ -173,6 +173,15 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid 
 .sres{margin-top:8px}.sres button{display:block;width:100%;text-align:left;white-space:normal;font-size:13px;line-height:1.4;padding:8px 6px;border-radius:7px}.sres mark{background:#ffd95a;color:#000;border-radius:2px}.sres p{margin:6px 4px}
 .textLayer span.hit{background:#ff8a00}
 ::highlight(qhit){background-color:#ff8a00}
+::highlight(qread){background-color:#2f7bff}.textLayer span.rd{background:#2f7bff}
+#editor:not(.seltext) .textLayer{pointer-events:none}
+#here{position:fixed;z-index:26;background:var(--ink);color:var(--chrome);border-radius:20px;padding:10px 16px;font-size:14px;font-weight:600;box-shadow:var(--shadow);white-space:nowrap}
+#player{position:fixed;z-index:30;left:50%;transform:translateX(-50%);bottom:calc(16px + env(safe-area-inset-bottom,0px));display:flex;align-items:center;gap:2px;background:var(--chrome);border:1px solid var(--line);border-radius:26px;padding:5px 8px;box-shadow:var(--shadow)}
+#player[hidden],#here[hidden]{display:none}
+#player button{min-width:44px;height:44px;border-radius:22px;display:flex;align-items:center;justify-content:center;font-size:14px;font-weight:700}
+#player .pp{background:var(--ink);color:var(--chrome)}
+#pinfo{font-size:12px;color:var(--muted);padding:0 6px;white-space:nowrap;min-width:54px;text-align:center}
+body.playing #toast{bottom:calc(84px + env(safe-area-inset-bottom,0px))}
 #ruler{position:fixed;z-index:15;width:1600px;height:72px;touch-action:none;cursor:grab;border-top:2px solid rgba(18,38,50,.95);border-bottom:2px solid rgba(18,38,50,.95);box-shadow:0 2px 10px rgba(0,0,0,.18);-webkit-backdrop-filter:blur(2px);backdrop-filter:blur(2px);
  background:repeating-linear-gradient(90deg,rgba(12,28,38,.95) 0 1.5px,transparent 1.5px 50px) 0 0/auto 15px repeat-x,repeating-linear-gradient(90deg,rgba(12,28,38,.8) 0 1px,transparent 1px 10px) 0 0/auto 8px repeat-x,repeating-linear-gradient(90deg,rgba(12,28,38,.95) 0 1.5px,transparent 1.5px 50px) 0 100%/auto 15px repeat-x,repeating-linear-gradient(90deg,rgba(12,28,38,.8) 0 1px,transparent 1px 10px) 0 100%/auto 8px repeat-x,rgba(72,122,146,.74)}
 #bar,#opts{position:relative;z-index:16}
@@ -213,7 +222,9 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid 
   <div id="modal" hidden></div>
   <div id="toast" hidden></div>
   <div id="mini" hidden></div>
-  <div id="selbar" hidden><button data-x="copy">Copy</button><button data-x="send">Send to notebook</button><button data-x="read">Read aloud</button></div>
+  <div id="selbar" hidden><button data-x="copy">Copy</button><button data-x="send">Send to notebook</button><button data-x="read">Listen from here</button></div>
+  <button id="here" hidden>&#9654;&nbsp; Listen from here</button>
+  <div id="player" hidden><button data-p="back" aria-label="Back one sentence"></button><button data-p="play" class="pp" aria-label="Pause"></button><button data-p="fwd" aria-label="Forward one sentence"></button><button data-p="spd" aria-label="Speed">1x</button><span id="pinfo"></span><button data-p="stop" aria-label="Stop listening"></button></div>
   <div id="ruler" hidden><span id="rAng"></span><i id="rRot" title="Drag to turn the ruler"></i></div>
   <input type="file" id="fImg" accept="image/*" hidden>
   <input type="file" id="fPdf" accept="application/pdf,.pdf" multiple hidden>
@@ -400,11 +411,11 @@ function renderSoon(pid){rafSet.add(pid);if(rafOne)return;rafOne=requestAnimatio
 
 /* ---------- page views ---------- */
 function placeText(v,pg){v.tl.style.left=pg.m[0]*v.S+'px';v.tl.style.top=pg.m[1]*v.S+'px';v.tl.style.setProperty('--scale-factor',v.S);}
-function syncText(){for(const[id,v]of views){const pg=pages.get(id),want=T.tool==='seltext'&&v.live&&pg&&pg.pf;
+function syncText(){for(const[id,v]of views){const pg=pages.get(id),want=(T.tool==='seltext'||RD.on)&&v.live&&pg&&pg.pf;
   if(!want){if(v.tl){v.tl.remove();v.tl=null;}continue;}
   if(v.tl){placeText(v,pg);continue;}
   const div=document.createElement('div');div.className='textLayer';v.tl=div;v.sheet.appendChild(div);placeText(v,pg);
-  (async()=>{try{const L=await ensurePdfJs(),page=await(await loadPdf(pg.pf)).getPage(pg.pi),tc=await page.getTextContent();if(v.tl!==div)return;const rt=L.renderTextLayer({textContentSource:tc,container:div,viewport:page.getViewport({scale:1}),textDivs:[]});if(rt&&rt.promise)rt.promise.then(()=>markHits(div)).catch(()=>{});}catch(e){}})();}}
+  (async()=>{try{const L=await ensurePdfJs(),page=await(await loadPdf(pg.pf)).getPage(pg.pi),tc=await page.getTextContent();if(v.tl!==div)return;const rt=L.renderTextLayer({textContentSource:tc,container:div,viewport:page.getViewport({scale:1}),textDivs:[]});if(rt&&rt.promise)rt.promise.then(()=>{markHits(div);rdMark(pg.id);}).catch(()=>{});}catch(e){}})();}}
 function layoutPage(v,pg){const tw=pg.m[0]+pg.w+pg.m[2],th=pg.m[1]+pg.h+pg.m[3];v.cssW=Math.round(fitW*T.zoom);v.cssH=Math.round(v.cssW*th/tw);v.S=v.cssW/tw;v.sheet.style.width=v.cssW+'px';v.sheet.style.height=v.cssH+'px';if(v.tl)placeText(v,pg);}
 function alloc(v,pg){const dpr=window.devicePixelRatio||1,r=Math.min(dpr,Math.sqrt(11e6/(v.cssW*v.cssH)));
  for(const c of [v.base,v.over]){c.width=Math.round(v.cssW*r);c.height=Math.round(v.cssH*r);}
@@ -735,12 +746,12 @@ function updateOpts(){const t=T.tool;let h='';
  else if(t==='lasso')h='<span class="lbl">Circle things to select. Drag to move, pull the corner dot to resize. Tap a picture or text to pick it.</span>';
  else if(t==='tape')h=swatches(TAPE_COLORS,T.tape.c,'tape.c')+'<span class="lbl">Drag to lay tape over an answer. Tap tape to peek under it.</span>';
  else if(t==='clip')h='<span class="lbl">Drag a box around anything on the page. It is saved as a picture in </span>'+destBtn();
- else if(t==='seltext')h='<button class="btn" data-read="1">'+(speakN>0?'Stop reading':'Read this page aloud')+'</button>'+seg([['1','1x'],['1.3','1.3x'],['1.7','1.7x'],['2.2','2.2x']],(T.rd&&T.rd.r)||'1','rd.r')+seg([['nat','Natural voice'],['sys','Device voice']],(T.rd&&T.rd.v)||'nat','rd.v')+'<span class="lbl">Drag over words to Copy, Send or Read them. PDFs only; scanned pages have no text. Send goes to </span>'+destBtn();
+ else if(t==='seltext')h='<button class="btn" data-read="1">'+(RD.on?'Stop listening':'Listen from this page')+'</button>'+seg(RATES.map(r=>[r,r+'x']),(T.rd&&T.rd.r)||'1','rd.r')+seg([['nat','Natural voice'],['sys','Device voice']],(T.rd&&T.rd.v)||'nat','rd.v')+'<span class="lbl">Tap a word to listen from there. Drag over words to Copy or Send them. PDFs only; scanned pages have no text. Send goes to </span>'+destBtn();
  else if(t==='laser')h='<span class="lbl">Points without leaving a mark.</span>';
  opts.innerHTML=h;}
 function destBtn(){const d=clipDefault();return'<button class="btn" data-dest="1">'+esc(d?d.title:'Pick a notebook')+' · change</button>';}
-function setOpt(key,v){const[a,b]=key.split('.');T[a][b]=(b==='w')?+v:v;savePrefs();updateOpts();}
-opts.addEventListener('click',e=>{if(e.target.closest('[data-dest]')){chooseDest();return;}if(e.target.closest('[data-read]')){if(speakN>0)stopRead();else speakPage();return;}const b=e.target.closest('[data-o]');if(b)setOpt(b.dataset.o,b.dataset.v);});
+function setOpt(key,v){const[a,b]=key.split('.');T[a]=T[a]||{};T[a][b]=(b==='w')?+v:v;savePrefs();updateOpts();if(a==='rd')rdPrefs();}
+opts.addEventListener('click',e=>{if(e.target.closest('[data-dest]')){chooseDest();return;}if(e.target.closest('[data-read]')){if(RD.on)stopRead();else speakPage();return;}const b=e.target.closest('[data-o]');if(b)setOpt(b.dataset.o,b.dataset.v);});
 opts.addEventListener('change',e=>{const k=e.target.dataset&&e.target.dataset.oc;if(k)setOpt(k,e.target.value);});
 let focusOn=false;
 function setFocus(on){focusOn=on;$('#editor').classList.toggle('focus',on);try{if(on&&document.documentElement.requestFullscreen)document.documentElement.requestFullscreen().catch(()=>{});else if(!on&&document.fullscreenElement)document.exitFullscreen().catch(()=>{});}catch(e){}updateBar();relayout();}
@@ -989,36 +1000,130 @@ async function runSearch(raw){const g=++sGen,q=raw.trim().toLowerCase(),box=()=>
 function searchPop(anchor){openPop(anchor,'<h3>Search this notebook</h3><input type="search" id="sq" placeholder="A word or a phrase" autocomplete="off" autocapitalize="off"><div id="sres" class="menu sres"></div>',id=>{closePop();goPage(id);
   if(T.tool!=='seltext'){commitText();clearSel();T.tool='seltext';savePrefs();updateBar();updateOpts();toast('The word is marked in orange on the page. Tap the pen when you want to write again.',5000);}else markAll();});
  const i=$('#sq');let t=0;i.value=hitQ;i.addEventListener('input',()=>{clearTimeout(t);t=setTimeout(()=>runSearch(i.value),300);});i.focus();if(hitQ)runSearch(hitQ);}
-/* ---------- read aloud, with the voice built into the device ---------- */
-let speakN=0,speakGen=0;
-function readUI(){const b=$('#selbar [data-x=read]');if(b)b.textContent=speakN>0?'Stop':'Read aloud';if(nb&&T.tool==='seltext')updateOpts();}
-let ttsW=null,actx=null,nextT=0,srcs=[];
-function stopRead(){speakGen++;const was=speakN;speakN=0;try{window.speechSynthesis&&speechSynthesis.cancel();}catch(e){}
- if(ttsW)ttsW.postMessage({type:'stop'});for(const x of srcs){try{x.onended=null;x.stop();}catch(e){}}srcs=[];nextT=0;if(was)readUI();}
+/* ---------- listen: read aloud from any sentence, light it up, keep going page after page ---------- */
+const RD={on:false,paused:false,run:0,q:[],i:0,next:0,done:false,loading:false,bufs:new Map(),asked:new Set(),src:null,utt:null,tok:0,wait:false,heard:false,userT:0};
+let ttsW=null,actx=null;const RTX=new Map();
+const rdRate=()=>+((T.rd&&T.rd.r)||1)||1,rdNat=()=>((T.rd&&T.rd.v)||'nat')==='nat';
+function readUI(){playerUI();if(nb&&T.tool==='seltext')updateOpts();}
 function splitRead(text){const bits=text.match(/[^.!?]+[.!?]*\s*/g)||[text],parts=[];for(const b of bits){if(parts.length&&(parts[parts.length-1]+b).length<220)parts[parts.length-1]+=b;else parts.push(b);}return parts.map(x=>x.trim()).filter(Boolean);}
-function readAloud(text){stopRead();if(((T.rd&&T.rd.v)||'nat')==='nat')natRead(text);else sysRead(text);}
-// the voice built into the device: instant, works offline, sounds synthetic
-function sysRead(text){if(!('speechSynthesis'in window)){toast('This browser cannot read aloud.',4000);return;}
- const parts=splitRead(text),g=speakGen,vs=speechSynthesis.getVoices().filter(v=>/^en(-|_)US/i.test(v.lang)),voice=vs.find(v=>/premium|enhanced|natural|siri/i.test(v.name))||vs.find(v=>/samantha|ava|allison/i.test(v.name))||null;
- speakN=parts.length;for(const t of parts){const u=new SpeechSynthesisUtterance(t);u.lang='en-US';if(voice)u.voice=voice;u.rate=+((T.rd&&T.rd.r)||1);u.onend=u.onerror=()=>{if(g!==speakGen)return;if(--speakN<=0){speakN=0;readUI();}};speechSynthesis.speak(u);}
- readUI();}
-// the natural voice (Kokoro, open source): made on this device by tts-worker.js, sentence by sentence
-async function natRead(text){const AC=window.AudioContext||window.webkitAudioContext;if(!AC||!window.Worker){sysRead(text);return;}
- try{actx=actx||new AC();actx.resume();}catch(e){sysRead(text);return;}   // must happen inside the tap, before any waiting
+// the words of one page as one string, plus where each piece of the PDF's text sits in it (same order as the spans of the text layer)
+async function readData(pg){const typed=(pg.items||[]).filter(i=>i.t==='tx'&&!i.from&&i.text).map(i=>String(i.text).replace(/\s+/g,' ').trim()).filter(Boolean).join('. ');let d={str:'',its:[]};
+ if(pg.pf){const k=pg.pf+':'+pg.pi;if(!RTX.has(k)){const its=[];let str='',prev=null,eol=false;
+   try{const page=await(await loadPdf(pg.pf)).getPage(pg.pi),tc=await page.getTextContent(),y0=page.view[1],H=(page.view[3]-page.view[1])||1;
+    for(const it of tc.items){if(it.str===undefined)continue;if(it.str===''){if(it.hasEOL)eol=true;continue;}
+     const tr=it.transform||[1,0,0,1,0,0],h=it.height||Math.abs(tr[3])||10,fy=(tr[5]-y0)/H;
+     if(/^\s*\d{1,4}\s*$/.test(it.str)&&(fy<.1||fy>.9)){its.push({s:str.length,n:0});continue;}   // a page number in the top or bottom edge: not read
+     if(eol){if(/[A-Za-zÀ-ɏ]-$/.test(str)&&/^[a-z]/.test(it.str)){str=str.slice(0,-1);for(let j=its.length-1;j>=0;j--)if(its[j].n){its[j].n--;break;}}else if(str&&!/\s$/.test(str))str+=' ';}
+     else if(prev&&str&&!/\s$/.test(str)&&!/^\s/.test(it.str)){const pt=prev.transform||tr,dy=Math.abs(tr[5]-pt[5]),gap=tr[4]-(pt[4]+(prev.width||0));if(dy>h*.5||gap>h*.18)str+=' ';}
+     its.push({s:str.length,n:it.str.length});str+=it.str;eol=!!it.hasEOL;prev=it;}
+   }catch(e){}
+   RTX.set(k,{str,its});}
+  d=RTX.get(k);}
+ return{typed,str:d.str,its:d.its};}
+const ABBR=/(?:\b(?:Mr|Mrs|Ms|Dr|Prof|Fig|Figs|No|vs|etc|al|St|pp|cf|Eq|Sec|Ch|Vol|e\.g|i\.e)|\b[A-Z])\.$/;
+function cutSentences(str){const cuts=[],re=/[.!?]+["'”’)\]]*\s+/g;let a=0,m;
+ while((m=re.exec(str))){const b=m.index+m[0].length;if(m[0][0]==='.'&&m[0][1]!=='.'&&ABBR.test(str.slice(Math.max(a,m.index-6),m.index+1)))continue;if(/[a-z]/.test(str[b]||''))continue;cuts.push([a,b]);a=b;}
+ if(a<str.length)cuts.push([a,str.length]);
+ const out=[];for(let[x,y]of cuts){while(y-x>230){const part=str.slice(x,x+210);let c=Math.max(part.lastIndexOf(', '),part.lastIndexOf('; '),part.lastIndexOf(': '));if(c<70)c=part.lastIndexOf(' ');if(c<70)c=209;out.push([x,x+c+1]);x+=c+1;}
+  const last=out[out.length-1];if(last&&last[1]===x&&str.slice(last[0],last[1]).trim().length<12&&y-last[0]<=230)last[1]=y;else out.push([x,y]);}
+ return out;}
+async function unitsFor(pid){const pg=pages.get(pid);if(!pg)return[];const d=await readData(pg),out=[];
+ if(d.typed)for(const t of splitRead(d.typed))out.push({pid,a:-1,b:-1,text:t});
+ for(const[a,b]of cutSentences(d.str)){const text=d.str.slice(a,b).replace(/\s+/g,' ').trim();if(/[A-Za-z0-9À-￿]/.test(text))out.push({pid,a,b,text});}return out;}
+async function rdMore(){if(RD.loading||RD.done||!RD.on)return;RD.loading=true;const run=RD.run;
+ while(RD.q.length-RD.i<4){if(!nb||RD.next>=nb.pages.length){RD.done=true;break;}const us=await unitsFor(nb.pages[RD.next]);if(run!==RD.run||!RD.on)return;RD.next++;RD.q.push(...us);}
+ RD.loading=false;}
+function rdHalt(){RD.tok++;try{window.speechSynthesis&&speechSynthesis.cancel();}catch(e){}if(RD.src){try{RD.src.onended=null;RD.src.stop();}catch(e){}RD.src=null;}}
+function stopRead(){const was=RD.on;rdHalt();RD.run++;RD.on=false;RD.paused=false;RD.wait=false;RD.q=[];RD.i=0;RD.bufs.clear();RD.asked.clear();RD.done=false;RD.loading=false;
+ if(ttsW)ttsW.postMessage({type:'clear'});try{if(actx&&actx.state==='suspended')actx.resume();}catch(e){}
+ if(was){markRead(null);syncText();readUI();}}
+function rdAudio(){const AC=window.AudioContext||window.webkitAudioContext;if(!AC||!window.Worker)return false;try{actx=actx||new AC();actx.resume();try{if(navigator.audioSession)navigator.audioSession.type='playback';}catch(e){}return true;}catch(e){return false;}}
+function useSys(){T.rd=T.rd||{r:'1'};T.rd.v='sys';savePrefs();}
+// start reading at the sentence that holds place `off` on page `pid`, then carry on to the end of the notebook
+async function listenFrom(pid,off){if(!nb)return;stopRead();
+ if(rdNat()&&!rdAudio())useSys();   // sound has to be unlocked inside the tap, before any waiting
+ if(!rdNat()){if(!('speechSynthesis'in window)){toast('This browser cannot read aloud.',4000);return;}try{speechSynthesis.speak(new SpeechSynthesisUtterance(' '));}catch(e){}}
  let ok=false;try{ok=localStorage.getItem('quire-natvoice')==='1';}catch(e){}
- if(!ok){const r=await ask('<h2>Get the natural voice?</h2><p>It is a one-time download of about 90 MB, kept on this device. After that your words are turned into speech on the device itself and are not sent anywhere.</p><p>The first sentence takes a few seconds to start.</p><div class="acts"><button class="btn" data-m="no">Use the device voice</button><button class="btn pri" data-m="ok">Download</button></div>');
-  if(!r){T.rd=T.rd||{r:'1'};T.rd.v='sys';savePrefs();updateOpts();sysRead(text);return;}try{localStorage.setItem('quire-natvoice','1');}catch(e){}}
- const parts=splitRead(text),g=speakGen;speakN=parts.length;readUI();toast(ttsW?'Preparing the voice…':ok?'Starting the natural voice. A few seconds…':'Getting the natural voice (about 90 MB, once). This can take a minute or two…',120000);
- if(!ttsW){try{ttsW=new Worker('tts-worker.js',{type:'module'});}catch(e){speakN=0;sysRead(text);return;}
-  ttsW.onerror=()=>{const t=ttsW&&ttsW.last;ttsW=null;if(t&&t.g===speakGen){speakN=0;toast('The natural voice could not start here. Using the device voice.',5000);sysRead(t.text);}};
-  ttsW.onmessage=e=>{const m=e.data,t=ttsW.last;if(m.type==='progress'){toast('Getting the natural voice… '+m.pct+'%',60000);return;}if(!t||m.id!==speakGen)return;
-   if(m.type==='ready')toast('Preparing the first sentence…',60000);
-   else if(m.type==='error'){speakN=0;toast('The natural voice failed ('+m.msg.slice(0,80)+'). Using the device voice.',6000);sysRead(t.text);}
-   else if(m.type==='audio'){if(m.i===0)toast('Reading…',1200);const f=new Float32Array(m.buf),b=actx.createBuffer(1,f.length,m.rate);b.getChannelData(0).set(f);const x=actx.createBufferSource();x.buffer=b;x.connect(actx.destination);
-    const at=Math.max(actx.currentTime+.05,nextT);x.start(at);nextT=at+b.duration+.15;srcs.push(x);const id=m.id;x.onended=()=>{if(id!==speakGen)return;if(--speakN<=0){speakN=0;readUI();}};}};}
- ttsW.last={g,text};ttsW.postMessage({type:'speak',id:g,parts,speed:+((T.rd&&T.rd.r)||1),voice:'af_heart'});}
-function speakPage(){const v=views.get(cur),tl=v&&v.sheet.querySelector('.textLayer'),text=tl?[...tl.querySelectorAll('span')].map(x=>x.textContent).join(' ').replace(/\s+/g,' ').trim():'';
- if(!text){toast('There are no words to read on this page. Reading aloud works on imported PDFs that have real text.',5000);return;}readAloud(text);}
+ if(rdNat()&&!ok){const r=await ask('<h2>Get the natural voice?</h2><p>It is a one-time download of about 90 MB, kept on this device. After that your words are turned into speech on the device itself and are not sent anywhere.</p><p>The first sentence takes a few seconds to start.</p><div class="acts"><button class="btn" data-m="no">Use the device voice</button><button class="btn pri" data-m="ok">Download</button></div>');
+  if(!r)useSys();else{try{localStorage.setItem('quire-natvoice','1');}catch(e){}}}
+ const run=++RD.run,us=await unitsFor(pid);if(run!==RD.run||!nb)return;
+ let k=off>0?us.findIndex(u=>u.a>=0&&u.b>off):0;if(k<0)k=us.length;
+ RD.on=true;RD.paused=false;RD.heard=false;RD.q=us;RD.i=k;RD.next=nb.pages.indexOf(pid)+1;RD.done=false;RD.loading=false;
+ await rdMore();if(run!==RD.run)return;
+ if(!RD.q[RD.i]){stopRead();toast('There are no words to read from here on. Reading aloud works on typed text and on PDFs that have real text, not on scans or handwriting.',6000);return;}
+ if(rdNat())toast(ttsW?'Preparing the voice…':ok?'Starting the natural voice. A few seconds…':'Getting the natural voice (about 90 MB, once). This can take a minute or two…',120000);
+ syncText();readUI();rdPlay();}
+function rdPlay(){if(!RD.on)return;rdHalt();const u=RD.q[RD.i],run=RD.run;
+ if(!u){if(RD.done){stopRead();toast('Reached the end of the notebook.',3000);}else{RD.loading=false;rdMore().then(()=>{if(run===RD.run&&RD.on)rdPlay();});}return;}
+ rdMore();showRead(u);
+ if(!RD.paused){if(rdNat())natPlay();else sysPlay(u);}playerUI();}
+function rdGo(i){if(!RD.on)return;if(i<0)i=0;if(i>=RD.q.length&&RD.done)return;RD.i=i;if(ttsW&&rdNat())ttsW.postMessage({type:'clear'});rdPlay();}
+function rdPause(){if(!RD.on)return;RD.paused=!RD.paused;
+ if(RD.paused){if(rdNat()&&RD.src){try{actx.suspend();}catch(e){}}else rdHalt();}
+ else if(rdNat()){try{actx.resume();}catch(e){}if(!RD.src)rdPlay();}else rdPlay();
+ playerUI();}
+function rdPrefs(){if(!RD.on)return;const u=RD.q[RD.i];if(u)listenFrom(u.pid,Math.max(0,u.a+1));else stopRead();}
+// the voice built into the device: instant, works offline, sounds synthetic
+function sysVoice(){const vs=speechSynthesis.getVoices().filter(v=>/^en(-|_)US/i.test(v.lang));return vs.find(v=>/premium|enhanced|natural|siri/i.test(v.name))||vs.find(v=>/samantha|ava|allison/i.test(v.name))||null;}
+function sysPlay(u){const tok=RD.tok,x=new SpeechSynthesisUtterance(u.text),v=sysVoice();x.lang='en-US';if(v)x.voice=v;x.rate=rdRate();x.onend=x.onerror=()=>{if(tok!==RD.tok)return;RD.i++;rdPlay();};RD.utt=x;RD.wait=false;speechSynthesis.speak(x);}
+// the natural voice (Kokoro, open source): made on this device by tts-worker.js, one sentence at a time, a few sentences ahead
+function natFail(msg){toast(msg+' Using the device voice.',6000);useSys();RD.wait=false;if(RD.on)rdPlay();if(nb)updateOpts();}
+function natWorker(){if(ttsW)return true;try{ttsW=new Worker('tts-worker.js',{type:'module'});}catch(e){return false;}
+ ttsW.onerror=()=>{ttsW=null;RD.asked.clear();if(RD.on&&rdNat())natFail('The natural voice could not start here.');};
+ ttsW.onmessage=e=>{const m=e.data;if(m.type==='progress'){if(RD.on)toast('Getting the natural voice… '+m.pct+'%',60000);return;}
+  if(m.type==='dropped'){for(const j of m.list)if(j.run===RD.run)RD.asked.delete(j.i);natPump();return;}
+  if(m.run!==RD.run||!RD.on||!rdNat())return;
+  if(m.type==='error'){natFail('The natural voice failed ('+String(m.msg).slice(0,80)+').');return;}
+  if(m.type==='audio'){const f=new Float32Array(m.buf),b=actx.createBuffer(1,f.length,m.rate);b.getChannelData(0).set(f);RD.bufs.set(m.i,b);if(!RD.heard){RD.heard=true;toast('Reading…',1000);}
+   if(RD.wait&&m.i===RD.i&&!RD.paused)natPlay();else natPump();}};
+ return true;}
+function natPump(){if(!RD.on||!ttsW||!rdNat())return;
+ for(let k=RD.i;k<Math.min(RD.q.length,RD.i+3);k++){if(RD.bufs.has(k)||RD.asked.has(k))continue;RD.asked.add(k);ttsW.postMessage({type:'gen',run:RD.run,i:k,text:RD.q[k].text,speed:rdRate(),voice:'af_heart'});}
+ for(const k of[...RD.bufs.keys()])if(k<RD.i-1||k>RD.i+4){RD.bufs.delete(k);RD.asked.delete(k);}}
+function natPlay(){if(!natWorker()||!actx){natFail('The natural voice could not start here.');return;}natPump();const b=RD.bufs.get(RD.i);if(!b){RD.wait=true;playerUI();return;}RD.wait=false;
+ const tok=RD.tok,x=actx.createBufferSource();x.buffer=b;x.connect(actx.destination);x.onended=()=>{if(tok!==RD.tok)return;RD.src=null;RD.i++;rdPlay();};x.start(actx.currentTime+.06);RD.src=x;playerUI();}
+// light up the sentence being read, and keep it in view unless she has just scrolled somewhere herself
+function rdSpans(v){return v&&v.tl?[...v.tl.querySelectorAll('span:not(.markedContent)')]:[];}
+function rdRange(u){if(!u||u.a<0)return null;const v=views.get(u.pid),pg=pages.get(u.pid),d=pg&&pg.pf&&RTX.get(pg.pf+':'+pg.pi);if(!v||!v.tl||!d)return null;const sp=rdSpans(v),its=d.its;if(!sp.length||sp.length!==its.length)return null;
+ let ka=-1,kb=-1;for(let k=0;k<its.length;k++){const t=its[k];if(!t.n)continue;if(ka<0&&t.s+t.n>u.a)ka=k;if(t.s<u.b)kb=k;else break;}
+ if(ka<0||kb<ka)return null;const na=sp[ka].firstChild,nz=sp[kb].firstChild;if(!na||!nz||na.nodeType!==3||nz.nodeType!==3)return null;
+ const r=document.createRange();try{r.setStart(na,clamp(u.a-its[ka].s,0,na.length));r.setEnd(nz,clamp(u.b-its[kb].s,0,nz.length));}catch(e){return null;}return{r,sp,ka,kb};}
+function markRead(u){const H=window.CSS&&CSS.highlights&&window.Highlight,g=rdRange(u);
+ if(H){if(g)CSS.highlights.set('qread',new Highlight(g.r));else CSS.highlights.delete('qread');}
+ else{document.querySelectorAll('.textLayer span.rd').forEach(x=>x.classList.remove('rd'));if(g)for(let k=g.ka;k<=g.kb;k++)g.sp[k].classList.add('rd');}
+ return g;}
+function showRead(u){const g=markRead(u);if(Date.now()-RD.userT<5000)return;const s=stage.getBoundingClientRect();
+ if(g){const b=g.r.getBoundingClientRect();if(b.height&&(b.top<s.top+50||b.bottom>s.bottom-120))stage.scrollTop+=b.top-(s.top+s.height*.3);}
+ else{const v=views.get(u.pid);if(v){const b=v.el.getBoundingClientRect();if(b.bottom<s.top+120||b.top>s.bottom-120)goPage(u.pid);}}}
+function rdMark(pid){const u=RD.on&&RD.q[RD.i];if(u&&u.pid===pid)showRead(u);}
+['wheel','touchmove','pointerdown'].forEach(t=>stage.addEventListener(t,()=>{RD.userT=Date.now();},{passive:true}));
+// where in a page's string a spot in the text layer is
+function caretAt(x,y){try{if(document.caretPositionFromPoint){const c=document.caretPositionFromPoint(x,y);if(c)return{n:c.offsetNode,o:c.offset};}if(document.caretRangeFromPoint){const r=document.caretRangeFromPoint(x,y);if(r)return{n:r.startContainer,o:r.startOffset};}}catch(e){}return null;}
+async function placeOf(n,o){if(!n)return null;if(n.nodeType===1&&!n.closest('.textLayer span')){n=n.childNodes[o]||n.firstChild;o=0;while(n&&!(n.nodeType===1&&n.matches('span:not(.markedContent)')))n=n.nextSibling;if(!n)return null;}
+ const el=n.nodeType===1?n:n.parentElement,span=el&&el.closest('.textLayer span:not(.markedContent)'),pe=span&&span.closest('.pg');if(!pe)return null;
+ const pid=pe.dataset.id,pg=pages.get(pid),v=views.get(pid);if(!pg||!v)return null;const d=await readData(pg),sp=rdSpans(v),k=sp.indexOf(span);
+ if(k<0||sp.length!==d.its.length)return{pid,off:0};const t=d.its[k];return{pid,off:t.s+Math.min(n.nodeType===3?o:0,t.n)};}
+function jumpTo(p){if(!p)return;const k=RD.on?RD.q.findIndex(u=>u.pid===p.pid&&u.a>=0&&u.a<=p.off&&u.b>p.off):-1;if(k>=0){RD.paused=false;try{actx&&actx.resume();}catch(e){}rdGo(k);}else listenFrom(p.pid,p.off);}
+function speakPage(){if(cur)listenFrom(cur,0);}
+const here=$('#here');let hereAt=null,hereT=0;
+function hideHere(){here.hidden=true;hereAt=null;clearTimeout(hereT);}
+pagesEl.addEventListener('click',e=>{if(!nb||T.tool!=='seltext'||!e.target.closest||!e.target.closest('.textLayer'))return;const z=window.getSelection();if(z&&!z.isCollapsed)return;
+ const c=caretAt(e.clientX,e.clientY);if(!c||!c.n)return;const el=c.n.nodeType===1?c.n:c.n.parentElement;if(!el||!el.closest('.textLayer'))return;
+ if(RD.on){placeOf(c.n,c.o).then(jumpTo);return;}
+ hereAt=c;here.hidden=false;here.style.left=clamp(e.clientX-60,8,window.innerWidth-here.offsetWidth-8)+'px';here.style.top=clamp(e.clientY+16,8,window.innerHeight-60)+'px';clearTimeout(hereT);hereT=setTimeout(hideHere,7000);});
+here.addEventListener('click',()=>{const c=hereAt;hideHere();if(!c)return;if(rdNat()&&!rdAudio())useSys();placeOf(c.n,c.o).then(p=>{if(p)listenFrom(p.pid,p.off);});});
+stage.addEventListener('scroll',()=>{if(!here.hidden)hideHere();},{passive:true});
+const PI={back:'M6 5h2.500v14H6zM19 5v14l-9-7z',fwd:'M15.500 5H18v14h-2.500zM5 5v14l9-7z',play:'M7 4l13 8-13 8z',pause:'M6.500 4h4v16h-4zM13.500 4h4v16h-4z',stop:'M6 6l12 12M18 6L6 18'};
+const pIco=k=>'<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="'+PI[k]+'" '+(k==='stop'?'fill="none" stroke="currentColor" stroke-width="2.200" stroke-linecap="round"':'fill="currentColor"')+'/></svg>';
+const RATES=['0.8','1','1.2','1.5','1.8','2.2'];
+function playerUI(){const p=$('#player');document.body.classList.toggle('playing',RD.on);p.hidden=!RD.on;if(!RD.on)return;
+ if(!p.dataset.made){p.dataset.made='1';for(const k of['back','fwd','stop'])p.querySelector('[data-p='+k+']').innerHTML=pIco(k);}
+ const b=p.querySelector('[data-p=play]'),st=RD.paused?'play':'pause';if(b.dataset.s!==st){b.dataset.s=st;b.innerHTML=pIco(st);b.setAttribute('aria-label',RD.paused?'Play':'Pause');}
+ p.querySelector('[data-p=spd]').textContent=rdRate()+'x';const u=RD.q[RD.i];
+ $('#pinfo').textContent=RD.wait&&!RD.paused?'Preparing…':u&&nb?'Page '+(nb.pages.indexOf(u.pid)+1):'';}
+$('#player').addEventListener('click',e=>{const b=e.target.closest('[data-p]');if(!b)return;const k=b.dataset.p;
+ if(k==='stop')stopRead();else if(k==='play')rdPause();else if(k==='back')rdGo(RD.i-1);else if(k==='fwd')rdGo(RD.i+1);
+ else if(k==='spd'){T.rd=T.rd||{r:'1',v:'nat'};const n=RATES.indexOf(String(T.rd.r));setOpt('rd.r',RATES[(n+1)%RATES.length]);}});
 const selbar=$('#selbar');let selT=0;
 function pickedText(){const z=window.getSelection();if(!z||z.isCollapsed||!z.rangeCount)return null;const n=z.anchorNode&&(z.anchorNode.nodeType===1?z.anchorNode:z.anchorNode.parentElement),tl=n&&n.closest&&n.closest('.textLayer');
  if(!tl)return null;const text=z.toString().replace(/\s*\n\s*/g,' ').trim();return text?{text,pid:tl.closest('.pg').dataset.id,rect:z.getRangeAt(0).getBoundingClientRect()}:null;}
@@ -1027,7 +1132,7 @@ document.addEventListener('selectionchange',()=>{clearTimeout(selT);selT=setTime
 selbar.addEventListener('pointerdown',e=>e.preventDefault());selbar.addEventListener('mousedown',e=>e.preventDefault());
 selbar.addEventListener('click',async e=>{const b=e.target.closest('[data-x]'),z=pickedText();if(!b||!z)return;
  if(b.dataset.x==='copy'){try{await navigator.clipboard.writeText(z.text);toast('Copied');}catch(x){toast('Use the Copy option your device shows for the selection.',4000);}}
- else if(b.dataset.x==='read'){if(speakN>0)stopRead();else readAloud(z.text);}
+ else if(b.dataset.x==='read'){const r=window.getSelection().getRangeAt(0),n=r.startContainer,o=r.startOffset;if(rdNat()&&!rdAudio())useSys();selbar.hidden=true;const p=await placeOf(n,o);window.getSelection().removeAllRanges();if(p){if(RD.on)jumpTo(p);else listenFrom(p.pid,p.off);}else listenFrom(z.pid,0);}
  else{selbar.hidden=true;const pg=pages.get(z.pid);if(pg)sendText(z.text,pg);}});
 /* after a sync brings in pages of the notebook that is open, show them without dropping anything being written */
 async function refreshOpen(ids){if(!nb)return;const key=i=>JSON.stringify(i);
@@ -1041,7 +1146,7 @@ async function refreshOpen(ids){if(!nb)return;const key=i=>JSON.stringify(i);
  updateBar();}
 
 /* ---------- Google: lock screen + Drive sync ---------- */
-const APPV=29,CFG=window.QUIRE||{},GSI='https://accounts.google.com/gsi/client';
+const APPV=30,CFG=window.QUIRE||{},GSI='https://accounts.google.com/gsi/client';
 const unlocked=()=>{try{return localStorage.getItem('quire-unlocked')==='1';}catch(e){return false;}};
 function mergeLib(remote){const del=Object.assign({},remote.deleted,lib.deleted),by=new Map();
  for(const b of lib.notebooks)by.set(b.id,b);
