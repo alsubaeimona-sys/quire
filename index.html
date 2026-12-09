@@ -495,17 +495,18 @@ function addPt(a,e,v,pg){const q=toPage(e,v,pg),p=a.item.p,n=p.length;let pr;
  else pr=(e.pointerType==='pen'&&e.pressure>0)?e.pressure:.5;
  a.pr=pr;p.push(Math.round(q.x*10),Math.round(q.y*10),Math.round(pr*100));}
 /* scratch-out: a tight back-and-forth scribble over existing ink deletes that ink instead of adding a stroke */
-function isScribble(p){const n=p.length/3;if(n<8)return false;let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;
+function isScribble(p){const n=p.length/3;if(n<12)return false;let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;
  for(let i=0;i<n;i++){const x=p[i*3]/10,y=p[i*3+1]/10;x0=Math.min(x0,x);x1=Math.max(x1,x);y0=Math.min(y0,y);y1=Math.max(y1,y);}
- const w=x1-x0,h=y1-y0,ax=w>=h?0:1,dim=Math.max(w,h);if(dim<10)return false;
- // count passes: stretches that travel at least a third of the scribble's length before turning back
- let passes=0,run=0,dir=0,lo=p[ax]/10,hi=lo;
- for(let i=1;i<n;i++){const v=p[i*3+ax]/10;
-  if(dir>=0&&v>hi){hi=v;if(dir===0&&hi-lo>dim*.33){dir=1;passes=1;}}
-  if(dir<=0&&v<lo){lo=v;if(dir===0&&hi-lo>dim*.33){dir=-1;passes=1;}}
-  if(dir===1&&hi-v>dim*.33){passes++;dir=-1;lo=v;}
-  else if(dir===-1&&v-lo>dim*.33){passes++;dir=1;hi=v;}}
- return passes>=3;}
+ // Only a deliberate scratch-out: one long, flat zigzag. Much bigger than a letter, clearly longer than it is tall
+ // than it is tall, swept end to end at least four times, with nearly all the movement along that one direction.
+ const w=x1-x0,h=y1-y0,ax=0,dim=w;if(w<30||w<h*1.5)return false;   // side-to-side only, like crossing out a line of writing
+ let passes=0,dir=0,lo=p[ax]/10,hi=lo,L=0,along=0;const need=dim*.5;
+ for(let i=1;i<n;i++){const v=p[i*3+ax]/10,dx=(p[i*3]-p[i*3-3])/10,dy=(p[i*3+1]-p[i*3-2])/10;L+=Math.hypot(dx,dy);along+=Math.abs(ax?dy:dx);
+  if(dir>=0&&v>hi){hi=v;if(dir===0&&hi-lo>need){dir=1;passes=1;}}
+  if(dir<=0&&v<lo){lo=v;if(dir===0&&hi-lo>need){dir=-1;passes=1;}}
+  if(dir===1&&hi-v>need){passes++;dir=-1;lo=v;}
+  else if(dir===-1&&v-lo>need){passes++;dir=1;hi=v;}}
+ return passes>=4&&along>L*.75;}
 function scratchErase(pg,it){const p=it.p;if(!isScribble(p))return false;const sb=bbox(it),n=p.length/3,gone=new Set(),pad=6;
  const inside=(x,y)=>x>sb.x0-pad&&x<sb.x1+pad&&y>sb.y0-pad&&y<sb.y1+pad;
  for(const o of pg.items){if(o.t!=='s'&&o.t!=='sh'&&o.t!=='tx')continue;const b=bbox(o);if(b.x1<sb.x0||b.x0>sb.x1||b.y1<sb.y0||b.y0>sb.y1)continue;
@@ -900,7 +901,7 @@ async function refreshOpen(ids){if(!nb)return;const key=i=>JSON.stringify(i);
  updateBar();}
 
 /* ---------- Google: lock screen + Drive sync ---------- */
-const APPV=18,CFG=window.QUIRE||{},GSI='https://accounts.google.com/gsi/client';
+const APPV=19,CFG=window.QUIRE||{},GSI='https://accounts.google.com/gsi/client';
 const unlocked=()=>{try{return localStorage.getItem('quire-unlocked')==='1';}catch(e){return false;}};
 function mergeLib(remote){const del=Object.assign({},remote.deleted,lib.deleted),by=new Map();
  for(const b of lib.notebooks)by.set(b.id,b);
