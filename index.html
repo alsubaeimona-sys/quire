@@ -141,7 +141,7 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid 
       <button class="btn pri" id="bNew">New notebook</button>
     </div>
     <div class="shelf" id="shelf"></div>
-    <div class="empty" id="empty" hidden><b>No notebooks yet</b>Start a notebook, or bring in a PDF to write on. Every page has a + on each edge that adds writing room on that side.</div>
+    <div class="empty" id="empty" hidden><b>No notebooks yet</b>Start a notebook, or bring in a PDF to write on. The Margins button at the top adds writing room to every page.</div>
   </section>
 
   <section id="editor" hidden>
@@ -328,7 +328,7 @@ function buildViews(){
  io.disconnect();views.clear();pagesEl.textContent='';computeFit();
  nb.pages.forEach((id,i)=>{const pg=pages.get(id);if(!pg)return;
   const el=document.createElement('div');el.className='pg';el.dataset.id=id;
-  el.innerHTML=[0,1,2,3].map(s=>'<button class="edge" data-side="'+s+'" aria-label="Add space on the '+SIDES[s].toLowerCase()+'" title="Add space on the '+SIDES[s].toLowerCase()+'">+</button>').join('')+'<div class="sheet"><canvas class="base"></canvas><canvas class="over"></canvas></div><div class="pgno">Page '+(i+1)+' of '+nb.pages.length+'</div>';
+  el.innerHTML='<div class="sheet"><canvas class="base"></canvas><canvas class="over"></canvas></div><div class="pgno">Page '+(i+1)+' of '+nb.pages.length+'</div>';
   const v={el,sheet:el.querySelector('.sheet'),base:el.querySelector('.base'),over:el.querySelector('.over'),live:false};
   views.set(id,v);layoutPage(v,pg);pagesEl.appendChild(el);io.observe(el);});}
 let relayT=0;
@@ -503,17 +503,17 @@ document.addEventListener('keydown',e=>{if(!nb||e.target.matches('input,textarea
 /* ---------- margins ---------- */
 function addMargin(pg,side,delta,all){if(!pg)return;commitText();clearSel();
  const list=all?nb.pages.map(id=>pages.get(id)).filter(Boolean):[pg];let any=false;
- for(const p of list){const nv=clamp(Math.round(p.m[side]+delta),0,1440);if(nv===p.m[side])continue;if(p===pg)pushUndo(p);p.m[side]=nv;any=true;const v=views.get(p.id);layoutPage(v,p);if(v.live)alloc(v,p);markDirty(p);}
- if(any&&all)toast('Changed on every page');}
+ for(const p of list){const nv=clamp(Math.round(p.m[side]+delta),0,1440);if(nv===p.m[side])continue;p.m[side]=nv;any=true;const v=views.get(p.id);layoutPage(v,p);if(v.live)alloc(v,p);markDirty(p);}
+ }
 function setMargins(pg,m,all){commitText();clearSel();const list=all?nb.pages.map(id=>pages.get(id)).filter(Boolean):[pg];
- for(const p of list){if(p===pg)pushUndo(p);p.m=m.slice();const v=views.get(p.id);layoutPage(v,p);if(v.live)alloc(v,p);markDirty(p);}}
+ for(const p of list){p.m=m.slice();const v=views.get(p.id);layoutPage(v,p);if(v.live)alloc(v,p);markDirty(p);}}
 const inches=pt=>(pt/IN).toFixed(pt%IN?1:0)+' in';
 function marginsPop(anchor){const pg=pages.get(cur);if(!pg)return;
- const html=()=>'<h3>Margins</h3><p>Add writing room on any side. Your notes stay where they are. Each step is one inch.</p>'+
+ const html=()=>'<h3>Margins</h3><p>Adds writing room to every page in this notebook. Your notes stay where they are. Each step is one inch.</p>'+
   SIDES.map((s,i)=>'<div class="mrow"><span>'+s+'</span><button data-a="m" data-i="'+i+'" data-d="-72" aria-label="Less space on the '+s.toLowerCase()+'">−</button><output>'+inches(pg.m[i])+'</output><button data-a="m" data-i="'+i+'" data-d="72" aria-label="More space on the '+s.toLowerCase()+'">+</button></div>').join('')+
   '<div class="row"><button class="btn" data-a="wr">Wide right, 3 in</button><button class="btn" data-a="around">1.5 in all around</button><button class="btn" data-a="reset">No margins</button></div>'+
-  '<label class="chk"><input type="checkbox" id="mAll"'+(T.allPages?' checked':'')+'> Apply to every page in this notebook</label>';
- openPop(anchor,html(),(a,b)=>{const all=!!($('#mAll')&&$('#mAll').checked);T.allPages=all;savePrefs();
+  '';
+ openPop(anchor,html(),(a,b)=>{const all=true;
   if(a==='m')addMargin(pg,+b.dataset.i,+b.dataset.d,all);
   else if(a==='wr')setMargins(pg,[pg.m[0],pg.m[1],216,pg.m[3]],all);
   else if(a==='around')setMargins(pg,[108,108,108,108],all);
