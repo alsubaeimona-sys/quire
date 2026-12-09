@@ -1,9 +1,7 @@
 // Quire offline cache. Bump VERSION whenever index.html changes.
-const VERSION = 'quire-v12';
-const SHELL = ['./', 'index.html', 'config.js', 'manifest.webmanifest', 'icon-180.png', 'icon-512.png'];
+const VERSION = 'quire-v14';
+const SHELL = ['./', 'index.html', 'config.js', 'manifest.webmanifest', 'icon-180.png', 'icon-512.png', 'pdf.min.js', 'pdf.worker.min.js'];
 const EXTRA = [
-  'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js',
-  'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js',
   'https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700&family=Figtree:wght@400;500;600&display=swap'
 ];
 self.addEventListener('install', e => {
