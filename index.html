@@ -83,7 +83,7 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid 
 .dot.on{background:var(--soft);box-shadow:inset 0 0 0 1.5px var(--accent)}
 .lbl{font-size:13px;color:var(--muted);flex:none}
 #stage{flex:1;overflow:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain}
-#pages{box-sizing:border-box;display:flex;flex-direction:column;align-items:center;width:max-content;min-width:100%;padding:36px max(44px,env(safe-area-inset-right,0px)) 120px max(44px,env(safe-area-inset-left,0px));gap:44px}
+#pages{box-sizing:border-box;display:flex;flex-direction:column;align-items:center;width:max-content;min-width:100%;padding:28px max(10px,env(safe-area-inset-right,0px)) 120px max(10px,env(safe-area-inset-left,0px));gap:40px}
 .pg{position:relative}
 .sheet{position:relative;box-shadow:var(--shadow);background:#fff;border-radius:2px;overflow:hidden}
 .sheet canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
@@ -400,7 +400,7 @@ function alloc(v,pg){const dpr=window.devicePixelRatio||1,r=Math.min(dpr,Math.sq
  v.k=v.base.width/(pg.m[0]+pg.w+pg.m[2]);v.live=true;setT(v.over.getContext('2d'),v,pg);render(pg.id);if(sel&&sel.pid===pg.id)drawSel();if(T.tool==='seltext')syncText();}
 function free(v){if(v.tl){v.tl.remove();v.tl=null;}v.live=false;v.base.width=v.base.height=v.over.width=v.over.height=0;}
 const io=new IntersectionObserver(es=>{for(const e of es){const id=e.target.dataset.id,v=views.get(id),pg=pages.get(id);if(!v||!pg)continue;v.near=e.isIntersecting;if(e.isIntersecting){if(!v.live)alloc(v,pg);}else if(v.live&&!(act&&act.pid===id))free(v);}},{root:stage,rootMargin:'900px 0px'});
-function computeFit(){fitW=clamp(stage.clientWidth-96,220,1100);}
+function computeFit(){fitW=clamp(stage.clientWidth-20,220,1500);}
 function buildViews(){
  io.disconnect();views.clear();pagesEl.textContent='';computeFit();
  nb.pages.forEach((id,i)=>{const pg=pages.get(id);if(!pg)return;
@@ -479,7 +479,7 @@ function selAction(a){if(!sel)return;const pg=pages.get(sel.pid),S=sel.items;
 function openText(pid,item,isNew){commitText();const v=views.get(pid),pg=pages.get(pid);const ta=document.createElement('textarea');
  editing={pid,item,isNew,ta,before:snap(pg)};
  if(!isNew){pg.items=pg.items.filter(i=>i!==item);render(pid);}
- ta.value=item.text||'';ta.style.left=(item.x+pg.m[0])*v.S+'px';ta.style.top=(item.y+pg.m[1])*v.S+'px';ta.style.width=item.w*v.S+'px';ta.style.fontSize=item.s*v.S+'px';ta.style.color=item.c;
+ ta.spellcheck=true;ta.setAttribute('autocorrect','on');ta.setAttribute('autocapitalize','sentences');ta.lang='en-US';ta.value=item.text||'';ta.style.left=(item.x+pg.m[0])*v.S+'px';ta.style.top=(item.y+pg.m[1])*v.S+'px';ta.style.width=item.w*v.S+'px';ta.style.fontSize=item.s*v.S+'px';ta.style.color=item.c;
  const grow=()=>{ta.style.height='auto';ta.style.height=Math.max(item.s*v.S*1.5,ta.scrollHeight)+'px';};ta.addEventListener('input',grow);
  ta.addEventListener('pointerdown',e=>e.stopPropagation());ta.addEventListener('blur',()=>setTimeout(()=>{if(editing&&editing.ta===ta)commitText();},120));
  v.sheet.appendChild(ta);grow();ta.focus();}
@@ -495,16 +495,28 @@ function addPt(a,e,v,pg){const q=toPage(e,v,pg),p=a.item.p,n=p.length;let pr;
  else pr=(e.pointerType==='pen'&&e.pressure>0)?e.pressure:.5;
  a.pr=pr;p.push(Math.round(q.x*10),Math.round(q.y*10),Math.round(pr*100));}
 /* scratch-out: a tight back-and-forth scribble over existing ink deletes that ink instead of adding a stroke */
-function isScribble(p){const n=p.length/3;if(n<14)return false;let L=0,rx=0,ry=0,sx=0,sy=0,ax=0,ay=0,x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;
- for(let i=0;i<n;i++){const x=p[i*3]/10,y=p[i*3+1]/10;x0=Math.min(x0,x);x1=Math.max(x1,x);y0=Math.min(y0,y);y1=Math.max(y1,y);
-  if(i){const dx=x-p[i*3-3]/10,dy=y-p[i*3-2]/10;L+=Math.hypot(dx,dy);ax+=dx;ay+=dy;
-   if(Math.abs(ax)>4){const g=Math.sign(ax);if(sx&&g!==sx)rx++;sx=g;ax=0;}
-   if(Math.abs(ay)>4){const g=Math.sign(ay);if(sy&&g!==sy)ry++;sy=g;ay=0;}}}
- const D=Math.hypot(x1-x0,y1-y0);return Math.max(rx,ry)>=6&&L>D*2.6&&D>10;}
-function scratchErase(pg,it){const p=it.p;if(!isScribble(p))return false;const sb=bbox(it),n=p.length/3,gone=new Set();
+function isScribble(p){const n=p.length/3;if(n<8)return false;let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;
+ for(let i=0;i<n;i++){const x=p[i*3]/10,y=p[i*3+1]/10;x0=Math.min(x0,x);x1=Math.max(x1,x);y0=Math.min(y0,y);y1=Math.max(y1,y);}
+ const w=x1-x0,h=y1-y0,ax=w>=h?0:1,dim=Math.max(w,h);if(dim<10)return false;
+ // count passes: stretches that travel at least a third of the scribble's length before turning back
+ let passes=0,run=0,dir=0,lo=p[ax]/10,hi=lo;
+ for(let i=1;i<n;i++){const v=p[i*3+ax]/10;
+  if(dir>=0&&v>hi){hi=v;if(dir===0&&hi-lo>dim*.33){dir=1;passes=1;}}
+  if(dir<=0&&v<lo){lo=v;if(dir===0&&hi-lo>dim*.33){dir=-1;passes=1;}}
+  if(dir===1&&hi-v>dim*.33){passes++;dir=-1;lo=v;}
+  else if(dir===-1&&v-lo>dim*.33){passes++;dir=1;hi=v;}}
+ return passes>=3;}
+function scratchErase(pg,it){const p=it.p;if(!isScribble(p))return false;const sb=bbox(it),n=p.length/3,gone=new Set(),pad=6;
+ const inside=(x,y)=>x>sb.x0-pad&&x<sb.x1+pad&&y>sb.y0-pad&&y<sb.y1+pad;
  for(const o of pg.items){if(o.t!=='s'&&o.t!=='sh'&&o.t!=='tx')continue;const b=bbox(o);if(b.x1<sb.x0||b.x0>sb.x1||b.y1<sb.y0||b.y0>sb.y1)continue;
-  for(let i=0;i<n;i++)if(hitItem(o,p[i*3]/10,p[i*3+1]/10,2)){gone.add(o);break;}}
- if(!gone.size)return false;pushUndo(pg);pg.items=pg.items.filter(o=>!gone.has(o));return true;}
+  // only ink that the scribble mostly covers, so crossing a long line does not delete it
+  let cover;if(o.t==='s'){const q=o.p,m=q.length/3,st=Math.max(1,Math.floor(m/30));let a=0,t=0;for(let i=0;i<m;i+=st){t++;if(inside(q[i*3]/10,q[i*3+1]/10))a++;}cover=a/t;}
+  else cover=inside((b.x0+b.x1)/2,(b.y0+b.y1)/2)?1:0;
+  if(cover<.5)continue;
+  for(let i=0;i<n;i++)if(hitItem(o,p[i*3]/10,p[i*3+1]/10,3)){gone.add(o);break;}}
+ if(!gone.size)return false;
+ // earlier scribble strokes made over the same spot (before this worked) go too
+ pushUndo(pg);pg.items=pg.items.filter(o=>!gone.has(o));return true;}
 function tapeAt(pg,q){for(let i=pg.items.length-1;i>=0;i--){const it=pg.items[i];if(it.t==='tp'&&hitItem(it,q.x,q.y,2))return it;}return null;}
 function toggleTape(pg,it){pushUndo(pg);pg.items=pg.items.map(i=>i===it?Object.assign({},it,{open:!it.open}):i);render(pg.id);markDirty(pg);}
 let touchTap=null,penSeen=0;
@@ -759,7 +771,7 @@ function renderLib(){const sh=$('#shelf');sh.textContent='';lib.folders=lib.fold
   const show=d=>{if(!d||!el.isConnected)return;const c=el.querySelector('.cover'),im=new Image();im.alt='';im.onload=()=>{if(im.naturalWidth>im.naturalHeight)im.classList.add('land');};im.src=d;c.appendChild(im);el.classList.add('pic');};
   coverQ=coverQ.then(()=>Store.get('c'+b.id)).then(r=>r.exists&&r.data.v===2?r.data.d:makeCover(b)).then(show).catch(()=>{});}
  const em=$('#empty');em.hidden=shown>0;em.innerHTML=here?'<b>This folder is empty</b>Make a notebook here, import a PDF here, or move one in from its ⋯ menu.':'<b>No notebooks yet</b>Start a notebook, or bring in a PDF to write on. The Margins button at the top adds writing room to every page.';
- $('#libStatus').textContent=Store.mode==='cloud'?'Saved to your Claude account. Opens on any device you sign in on.':'Saved on this device. Works with no internet. '+Sync.line();}
+ $('#libStatus').textContent=Store.mode==='cloud'?'Saved to your Claude account. Opens on any device you sign in on.':'Saved on this device. Works with no internet. '+Sync.line()+' · version '+APPV;}
 function touchLib(){libDirty=true;queueSave(100);renderLib();}
 $('#crumb').addEventListener('click',e=>{if(e.target.closest('#crumbBack')){curFolder='';renderLib();}});
 $('#bFolder').addEventListener('click',async()=>{const r=await ask('<h2>New folder</h2><label for="fn">Name</label><input type="text" id="fn" name="name" value="" maxlength="60"><div class="acts"><button class="btn" data-m="no">Cancel</button><button class="btn pri" data-m="ok">Create</button></div>');
@@ -888,7 +900,7 @@ async function refreshOpen(ids){if(!nb)return;const key=i=>JSON.stringify(i);
  updateBar();}
 
 /* ---------- Google: lock screen + Drive sync ---------- */
-const CFG=window.QUIRE||{},GSI='https://accounts.google.com/gsi/client';
+const APPV=18,CFG=window.QUIRE||{},GSI='https://accounts.google.com/gsi/client';
 const unlocked=()=>{try{return localStorage.getItem('quire-unlocked')==='1';}catch(e){return false;}};
 function mergeLib(remote){const del=Object.assign({},remote.deleted,lib.deleted),by=new Map();
  for(const b of lib.notebooks)by.set(b.id,b);
@@ -913,7 +925,7 @@ const Sync={token:null,exp:0,meta:null,q:null,busy:false,err:'',stale:false,
   const m=this.last?Math.round((Date.now()-this.last)/6e4):-1;return{t:m<0?'Synced':m<1?'Synced just now':'Synced '+m+' min ago',c:'ok'};},
  paint(){const b=$('#bSync'),st=this.short();if(b){b.hidden=!this.on();b.textContent=st.t;b.className='pill '+st.c;}
   const bar=$('#syncBar');if(bar){const show=this.busy&&this.pt>5;bar.hidden=!show;if(show)bar.firstChild.style.width=Math.round(100*this.pn/this.pt)+'%';}
-  const el=$('#libStatus');if(el&&!nb&&Store.mode==='local'&&!$('#bNew').disabled)el.textContent='Saved on this device. Works with no internet. '+this.line();
+  const el=$('#libStatus');if(el&&!nb&&Store.mode==='local'&&!$('#bNew').disabled)el.textContent='Saved on this device. Works with no internet. '+this.line()+' · version '+APPV;
   if(nb&&!dirty.size&&!libDirty&&!flushing)setStatus('saved');},
  keep(t,sec){this.token=t;this.exp=Date.now()+(+sec||3000)*1000;try{sessionStorage.setItem('quire-tok',JSON.stringify({t,e:this.exp}));}catch(e){}},
  redirect(silent){const st=uid()+uid();try{localStorage.setItem('quire-oauth',st);}catch(e){}
@@ -1019,7 +1031,12 @@ async function start(forceLocal){$('#shelf').textContent='';$('#empty').hidden=t
  $('#bNew').disabled=$('#bImport').disabled=false;renderLib();Sync.paint();if(Sync.valid())Sync.run();else if(Sync.on())Sync.silent();}
 start(false);
 if(navigator.storage&&navigator.storage.persist)navigator.storage.persist().catch(()=>{});
-if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
+if('serviceWorker' in navigator){const had=!!navigator.serviceWorker.controller;let reg=null,pend=false;
+ navigator.serviceWorker.register('sw.js').then(r=>{reg=r;}).catch(()=>{});
+ const apply=()=>{if(!nb&&M.hidden&&!Sync.busy)location.reload();else pend=true;};
+ navigator.serviceWorker.addEventListener('controllerchange',()=>{if(had)apply();});
+ setInterval(()=>{if(pend&&!nb&&M.hidden&&!Sync.busy)location.reload();},4000);
+ document.addEventListener('visibilitychange',()=>{if(!document.hidden&&reg)reg.update().catch(()=>{});});}
 })();
 </script>
 
