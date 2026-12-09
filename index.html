@@ -236,7 +236,7 @@ const ICON={
 const ico=n=>'<svg viewBox="0 0 24 24"><path d="'+ICON[n]+'"/></svg>';
 
 /* ---------- preferences (per device) ---------- */
-const T={tool:'pen',pen:{k:'fountain',c:'#1b1f3b',w:2.2},hl:{c:'#ffd84d',w:16},er:{mode:'stroke',w:12},sh:{k:'rect'},tape:{c:'#f2b8c6'},finger:false,zoom:1,allPages:false,lockZoom:true,mini:{tools:['pen','hl','er','undo'],pos:'tr',colors:false}};
+const T={tool:'pen',pen:{k:'fountain',c:'#1b1f3b',w:2.2},hl:{c:'#ffd84d',w:16},er:{mode:'stroke',w:12},sh:{k:'rect'},tape:{c:'#f2b8c6'},finger:false,zoom:1,allPages:false,lockZoom:true,scr:{on:'yes'},mini:{tools:['pen','hl','er','undo'],pos:'tr',colors:false}};
 try{const p=JSON.parse(localStorage.getItem('quire-prefs')||'null');if(p)for(const k in T)if(k in p)T[k]=typeof T[k]==='object'?Object.assign(T[k],p[k]):p[k];}catch(e){}
 const savePrefs=()=>{try{localStorage.setItem('quire-prefs',JSON.stringify(T));}catch(e){}};
 if(T.lockZoom)T.zoom=1;
@@ -494,6 +494,17 @@ function addPt(a,e,v,pg){const q=toPage(e,v,pg),p=a.item.p,n=p.length;let pr;
   if(e.pointerType==='pen'&&e.pressure>0)pr=e.pressure;else pr=clamp(.9-d*v.S/22,.25,.9);pr=a.pr*.65+pr*.35;}
  else pr=(e.pointerType==='pen'&&e.pressure>0)?e.pressure:.5;
  a.pr=pr;p.push(Math.round(q.x*10),Math.round(q.y*10),Math.round(pr*100));}
+/* scratch-out: a tight back-and-forth scribble over existing ink deletes that ink instead of adding a stroke */
+function isScribble(p){const n=p.length/3;if(n<14)return false;let L=0,rx=0,ry=0,sx=0,sy=0,ax=0,ay=0,x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;
+ for(let i=0;i<n;i++){const x=p[i*3]/10,y=p[i*3+1]/10;x0=Math.min(x0,x);x1=Math.max(x1,x);y0=Math.min(y0,y);y1=Math.max(y1,y);
+  if(i){const dx=x-p[i*3-3]/10,dy=y-p[i*3-2]/10;L+=Math.hypot(dx,dy);ax+=dx;ay+=dy;
+   if(Math.abs(ax)>4){const g=Math.sign(ax);if(sx&&g!==sx)rx++;sx=g;ax=0;}
+   if(Math.abs(ay)>4){const g=Math.sign(ay);if(sy&&g!==sy)ry++;sy=g;ay=0;}}}
+ const D=Math.hypot(x1-x0,y1-y0);return Math.max(rx,ry)>=6&&L>D*2.6&&D>10;}
+function scratchErase(pg,it){const p=it.p;if(!isScribble(p))return false;const sb=bbox(it),n=p.length/3,gone=new Set();
+ for(const o of pg.items){if(o.t!=='s'&&o.t!=='sh'&&o.t!=='tx')continue;const b=bbox(o);if(b.x1<sb.x0||b.x0>sb.x1||b.y1<sb.y0||b.y0>sb.y1)continue;
+  for(let i=0;i<n;i++)if(hitItem(o,p[i*3]/10,p[i*3+1]/10,2)){gone.add(o);break;}}
+ if(!gone.size)return false;pushUndo(pg);pg.items=pg.items.filter(o=>!gone.has(o));return true;}
 function tapeAt(pg,q){for(let i=pg.items.length-1;i>=0;i--){const it=pg.items[i];if(it.t==='tp'&&hitItem(it,q.x,q.y,2))return it;}return null;}
 function toggleTape(pg,it){pushUndo(pg);pg.items=pg.items.map(i=>i===it?Object.assign({},it,{open:!it.open}):i);render(pg.id);markDirty(pg);}
 let touchTap=null,penSeen=0;
@@ -505,7 +516,7 @@ function onDown(e){
  if(editing){commitText();if(T.tool==='tx')return;}
  const q=toPage(e,v,pg);cur=pid;
  try{c.setPointerCapture(e.pointerId);}catch(_){}
- const tool=T.tool;
+ const tool=(e.pointerType==='pen'&&(e.buttons&32))?'er':T.tool;   // a stylus with an eraser end erases
  if(tool!=='lasso')clearSel();
  if(tool==='pen'||tool==='hl'||tool==='laser'){
   const it=tool==='pen'?{t:'s',k:T.pen.k,c:T.pen.c,w:T.pen.w,p:[]}:tool==='hl'?{t:'s',k:'hl',c:T.hl.c,w:T.hl.w,p:[]}:{t:'s',k:'ball',c:'#ff2d2d',w:3,p:[]};
@@ -545,7 +556,9 @@ function onUp(e){
  if(touchTap&&e.pointerType==='touch'){const t=touchTap;touchTap=null;if(!act&&Math.hypot(e.clientX-t.x,e.clientY-t.y)<10){const pg=pages.get(t.pid),v=views.get(t.pid);if(pg&&v&&v.live){const q=toPage(e,v,pg),it=tapeAt(pg,q);if(it)toggleTape(pg,it);else{const z=pg.items.slice().reverse().find(i=>i.from&&hitItem(i,q.x,q.y,2));if(z)goSource(z.from);}}}return;}
  if(!act||e.pointerId!==act.id)return;const a=act;act=null;const v=views.get(a.pid),pg=pages.get(a.pid);if(!v||!pg)return;
  const cancelled=e.type==='pointercancel';
- if(a.type==='draw'){clearOver(v);if(cancelled||!a.item.p.length)return;pushUndo(pg);pg.items.push(a.item);
+ if(a.type==='draw'){clearOver(v);if(cancelled||!a.item.p.length)return;
+  if(T.scr.on==='yes'&&a.item.k!=='hl'&&scratchErase(pg,a.item)){render(a.pid);markDirty(pg);return;}
+  pushUndo(pg);pg.items.push(a.item);
   if(a.item.k==='hl'||pg.items.some(i=>i.t==='tp'))render(a.pid);else{const c=v.base.getContext('2d');setT(c,v,pg);drawStroke(c,a.item,(PAPERS[pg.paper]||PAPERS.white).dark);}
   markDirty(pg);}
  else if(a.type==='laser'){setTimeout(()=>{if(!act&&v.live){clearOver(v);drawSel();}},150);}
@@ -646,7 +659,7 @@ function swatches(list,cur,key){return list.map(c=>'<button class="sw'+(c===cur?
 function dots(list,cur,key,scale){return list.map(w=>'<button class="dot'+(w===cur?' on':'')+'" data-o="'+key+'" data-v="'+w+'" aria-label="Thickness '+w+'"><i style="width:'+Math.max(3,w*scale)+'px;height:'+Math.max(3,w*scale)+'px"></i></button>').join('');}
 function seg(list,cur,key){return '<span class="seg">'+list.map(o=>'<button class="'+(o[0]===cur?'on':'')+'" data-o="'+key+'" data-v="'+o[0]+'">'+o[1]+'</button>').join('')+'</span>';}
 function updateOpts(){const t=T.tool;let h='';
- if(t==='pen')h=seg([['fountain','Fountain'],['ball','Ball'],['brush','Brush']],T.pen.k,'pen.k')+swatches(PEN_COLORS,T.pen.c,'pen.c')+dots([1.2,2.2,3.6,6],T.pen.w,'pen.w',3);
+ if(t==='pen')h=seg([['fountain','Fountain'],['ball','Ball'],['brush','Brush']],T.pen.k,'pen.k')+swatches(PEN_COLORS,T.pen.c,'pen.c')+dots([1.2,2.2,3.6,6],T.pen.w,'pen.w',3)+seg([['yes','Scratch out to erase'],['no','Off']],T.scr.on,'scr.on');
  else if(t==='hl')h=swatches(HL_COLORS,T.hl.c,'hl.c')+dots([10,16,24],T.hl.w,'hl.w',.8);
  else if(t==='er')h=seg([['stroke','Whole stroke'],['precise','Precise']],T.er.mode,'er.mode')+dots([6,12,24,48],T.er.w,'er.w',.45)+'<span class="lbl">Text and pictures are safe from the eraser</span>';
  else if(t==='sh')h=seg([['rect','Rectangle'],['ellipse','Ellipse'],['line','Line'],['arrow','Arrow']],T.sh.k,'sh.k')+swatches(PEN_COLORS,T.pen.c,'pen.c')+dots([1.2,2.2,3.6,6],T.pen.w,'pen.w',3);
