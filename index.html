@@ -133,8 +133,19 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid 
 .acts{display:flex;justify-content:flex-end;gap:8px;margin-top:20px}
 #editor.focus .bar,#editor.focus .opts{display:none}
 #editor.focus #pages{padding-top:16px}
+#editor.focus.minitop #pages{padding-top:66px}
 #mini{position:fixed;top:calc(8px + env(safe-area-inset-top,0px));right:max(10px,env(safe-area-inset-right,0px));z-index:20;display:flex;gap:2px;background:var(--chrome);border:1px solid var(--line);border-radius:14px;padding:3px;box-shadow:var(--shadow);opacity:.94}
-#mini .tb{width:36px;height:36px}
+#mini .tb{width:38px;height:38px}
+#mini .sw{width:24px;height:24px;margin:7px 4px}
+#mini .msep{width:1px;align-self:stretch;margin:6px 3px;background:var(--line)}
+#mini.tl{right:auto;left:max(10px,env(safe-area-inset-left,0px))}
+#mini.br,#mini.bl{top:auto;bottom:calc(12px + env(safe-area-inset-bottom,0px))}
+#mini.bl{right:auto;left:max(10px,env(safe-area-inset-left,0px))}
+#mini.rv,#mini.lv{flex-direction:column;top:50%;transform:translateY(-50%);max-height:calc(100% - 40px);overflow:auto}
+#mini.lv{right:auto;left:max(8px,env(safe-area-inset-left,0px))}
+#mini.rv .msep,#mini.lv .msep{width:auto;height:1px;margin:3px 6px}
+#mini.rv .sw,#mini.lv .sw{margin:4px 7px}
+.pick.two{display:grid;grid-template-columns:1fr 1fr;max-height:44vh}
 .pick{display:flex;flex-direction:column;gap:4px;max-height:40vh;overflow:auto}
 .pick label{display:flex;gap:10px;align-items:center;margin:0!important;padding:9px 10px;border-radius:9px;background:var(--soft);color:var(--ink)!important;font-size:15px!important}
 .nbt{display:none;font-weight:600;font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -225,7 +236,7 @@ const ICON={
 const ico=n=>'<svg viewBox="0 0 24 24"><path d="'+ICON[n]+'"/></svg>';
 
 /* ---------- preferences (per device) ---------- */
-const T={tool:'pen',pen:{k:'fountain',c:'#1b1f3b',w:2.2},hl:{c:'#ffd84d',w:16},er:{mode:'stroke',w:12},sh:{k:'rect'},tape:{c:'#f2b8c6'},finger:false,zoom:1,allPages:false,lockZoom:true};
+const T={tool:'pen',pen:{k:'fountain',c:'#1b1f3b',w:2.2},hl:{c:'#ffd84d',w:16},er:{mode:'stroke',w:12},sh:{k:'rect'},tape:{c:'#f2b8c6'},finger:false,zoom:1,allPages:false,lockZoom:true,mini:{tools:['pen','hl','er','undo'],pos:'tr',colors:false}};
 try{const p=JSON.parse(localStorage.getItem('quire-prefs')||'null');if(p)for(const k in T)if(k in p)T[k]=typeof T[k]==='object'?Object.assign(T[k],p[k]):p[k];}catch(e){}
 const savePrefs=()=>{try{localStorage.setItem('quire-prefs',JSON.stringify(T));}catch(e){}};
 if(T.lockZoom)T.zoom=1;
@@ -599,7 +610,7 @@ pop.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(b&&popC
 document.addEventListener('pointerdown',e=>{if(!pop.hidden&&!pop.contains(e.target)&&!(pop.anchor&&pop.anchor.contains(e.target)))closePop();},true);
 function ask(html){return new Promise(res=>{M.innerHTML='<div class="card">'+html+'</div>';M.hidden=false;
  const done=v=>{M.hidden=true;M.innerHTML='';M.onclick=null;M.onkeydown=null;res(v);};
- const collect=()=>{const o={};M.querySelectorAll('[name]').forEach(i=>{if(i.type==='radio'){if(i.checked)o[i.name]=i.value;}else o[i.name]=i.value;});return o;};
+ const collect=()=>{const o={};M.querySelectorAll('[name]').forEach(i=>{if(i.type==='radio'){if(i.checked)o[i.name]=i.value;}else if(i.type==='checkbox')o[i.name]=i.checked;else o[i.name]=i.value;});return o;};
  M.onclick=e=>{const b=e.target.closest('[data-m]');if(b)done(b.dataset.m==='ok'?collect():null);else if(e.target===M)done(null);};
  M.onkeydown=e=>{if(e.key==='Enter'&&e.target.matches('input[type=text]'))done(collect());if(e.key==='Escape')done(null);};
  const f=M.querySelector('input[type=text]');if(f){f.focus();f.select();}});}
@@ -620,7 +631,16 @@ function updateBar(){if(!nb)return;const n=nb.pages.indexOf(cur)+1;
   tbtn('focus','focus','Full screen with a small toolbar')+tbtn('more','more','Page and paper options');
  $('#nbTitle').textContent=nb.title;setStatus(dirty.size||libDirty||flushing?'saving':'saved');
  $('#editor').classList.toggle('finger',T.finger);$('#editor').classList.toggle('lockz',!!T.lockZoom);$('#editor').classList.toggle('seltext',T.tool==='seltext');syncText();
- const mini=$('#mini');mini.hidden=!focusOn;if(focusOn)mini.innerHTML=tbtn('tool:pen','pen','Pen',T.tool==='pen')+tbtn('tool:hl','hl','Highlighter',T.tool==='hl')+tbtn('tool:er','er','Eraser',T.tool==='er')+tbtn('undo','undo','Undo',false,!undo.length)+tbtn('focus','focus','Leave full screen',true);}
+ const mini=$('#mini'),mc=T.mini;mini.hidden=!focusOn;mini.className=mc.pos;$('#editor').classList.toggle('minitop',focusOn&&(mc.pos==='tr'||mc.pos==='tl'));
+ if(focusOn)mini.innerHTML=MINI.filter(x=>mc.tools.includes(x[0])).map(x=>x[0]==='undo'||x[0]==='redo'?tbtn(x[0],x[0],x[1],false,!(x[0]==='undo'?undo:redo).length):x[0]==='margins'||x[0]==='pages'?tbtn(x[0],x[0],x[1]):tbtn('tool:'+x[0],x[0],x[1],T.tool===x[0])).join('')+
+  (mc.colors?PEN_COLORS.slice(0,5).map(c=>'<button class="sw'+(c===(T.tool==='hl'?T.hl.c:T.pen.c)?' on':'')+'" style="background:'+c+'" data-mc="'+c+'" aria-label="Color '+c+'"></button>').join(''):'')+
+  '<span class="msep"></span>'+tbtn('minicfg','more','Choose what this toolbar shows')+tbtn('focus','focus','Leave full screen');}
+const MINI=[['pen','Pen'],['hl','Highlighter'],['er','Eraser'],['lasso','Lasso'],['sh','Shapes'],['tx','Text box'],['tape','Tape'],['laser','Laser pointer'],['clip','Clip to a notebook'],['seltext','Select text'],['undo','Undo'],['redo','Redo'],['margins','Margins'],['pages','Pages']];
+async function miniConfig(){const mc=T.mini,POS=[['tr','Top right'],['tl','Top left'],['br','Bottom right'],['bl','Bottom left'],['rv','Right side, stacked'],['lv','Left side, stacked']];
+ const r=await ask('<h2>Full-screen toolbar</h2><p>Pick what the small toolbar shows and where it sits.</p><div class="pick two">'+MINI.map(x=>'<label><input type="checkbox" name="t_'+x[0]+'"'+(mc.tools.includes(x[0])?' checked':'')+'><span>'+x[1]+'</span></label>').join('')+
+  '<label><input type="checkbox" name="colors"'+(mc.colors?' checked':'')+'><span>Five pen colors</span></label></div><label>Where it sits</label><div class="pick two">'+POS.map(x=>'<label><input type="radio" name="pos" value="'+x[0]+'"'+(mc.pos===x[0]?' checked':'')+'><span>'+x[1]+'</span></label>').join('')+
+  '</div><div class="acts"><button class="btn" data-m="no">Cancel</button><button class="btn pri" data-m="ok">Done</button></div>');
+ if(!r)return;mc.tools=MINI.map(x=>x[0]).filter(k=>r['t_'+k]);mc.colors=!!r.colors;mc.pos=r.pos||'tr';savePrefs();updateBar();relayout();}
 function swatches(list,cur,key){return list.map(c=>'<button class="sw'+(c===cur?' on':'')+'" style="background:'+c+'" data-o="'+key+'" data-v="'+c+'" aria-label="Color '+c+'"></button>').join('')+
  '<span class="sw custom'+(list.includes(cur)?'':' on')+'" title="Pick any color"><input type="color" data-oc="'+key+'" value="'+(/^#[0-9a-f]{6}$/i.test(cur)?cur:'#000000')+'" aria-label="Pick any color"></span>';}
 function dots(list,cur,key,scale){return list.map(w=>'<button class="dot'+(w===cur?' on':'')+'" data-o="'+key+'" data-v="'+w+'" aria-label="Thickness '+w+'"><i style="width:'+Math.max(3,w*scale)+'px;height:'+Math.max(3,w*scale)+'px"></i></button>').join('');}
@@ -654,8 +674,9 @@ const barClick=e=>{const b=e.target.closest('[data-b]');if(!b)return;const a=b.d
  else if(a==='pages')pagesPop(b);
  else if(a==='more')morePop(b);
  else if(a==='focus')setFocus(!focusOn);
- else if(a==='sync')syncTap();};
-bar.addEventListener('click',barClick);$('#mini').addEventListener('click',barClick);
+ else if(a==='sync')syncTap();
+ else if(a==='minicfg')miniConfig();};
+bar.addEventListener('click',barClick);$('#mini').addEventListener('click',e=>{const c=e.target.closest('[data-mc]');if(c){if(T.tool==='hl')T.hl.c=c.dataset.mc;else T.pen.c=c.dataset.mc;savePrefs();updateBar();updateOpts();return;}barClick(e);});
 
 /* ---------- pages + paper ---------- */
 function newPage(like){return{id:uid(),nb:nb.id,tpl:like?like.tpl:nb.tpl,paper:like?like.paper:nb.paper,w:like&&!like.bg&&!like.pf?like.w:612,h:like&&!like.bg&&!like.pf?like.h:792,m:like?like.m.slice():[0,0,0,0],bg:'',items:[],_n:1};}
