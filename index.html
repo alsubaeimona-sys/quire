@@ -206,7 +206,7 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid 
   <div id="mini" hidden></div>
   <div id="selbar" hidden><button data-x="copy">Copy</button><button data-x="send">Send to notebook</button></div>
   <input type="file" id="fImg" accept="image/*" hidden>
-  <input type="file" id="fPdf" accept="application/pdf,.pdf" hidden>
+  <input type="file" id="fPdf" accept="application/pdf,.pdf" multiple hidden>
 </div>
 
 <script src="config.js"></script>
@@ -529,9 +529,11 @@ let holdT=0;
 function selHit(q,v){if(!sel)return null;const b=sel.bb;if(Math.hypot(q.x-b.x1,q.y-b.y1)<16/v.S)return'scale';return q.x>b.x0&&q.x<b.x1&&q.y>b.y0&&q.y<b.y1?'move':null;}
 function topItemAt(pg,q,r){for(let i=pg.items.length-1;i>=0;i--)if(hitItem(pg.items[i],q.x,q.y,r))return pg.items[i];return null;}
 // a held stroke brings its neighbors along, so a whole word moves instead of one pen stroke
-function cluster(pg,it){if(it.t!=='s'||it.k==='hl')return[it];const g=new Set([it]),b=Object.assign({},bbox(it));let grew=true;
+function cluster(pg,it){if(it.t!=='s'||it.k==='hl')return[it];const g=new Set([it]),b=Object.assign({},bbox(it)),hs=[],band=Math.max(20,b.y1-b.y0);
+ for(const o of pg.items){if(o.t!=='s'||o.k==='hl')continue;const c=bbox(o);if(c.y1>b.y0-band&&c.y0<b.y1+band&&c.x1>b.x0-160&&c.x0<b.x1+160)hs.push(c.y1-c.y0);}
+ hs.sort((x,y)=>x-y);const med=hs[hs.length>>1]||9,tx=clamp(med*.85,9,40),ty=clamp(med*.35,3,14);let grew=true;
  while(grew){grew=false;for(const o of pg.items){if(g.has(o)||o.t!=='s'||o.k==='hl')continue;const c=bbox(o),gx=Math.max(0,c.x0-b.x1,b.x0-c.x1),gy=Math.max(0,c.y0-b.y1,b.y0-c.y1);
-   if(gx<9&&gy<3){g.add(o);b.x0=Math.min(b.x0,c.x0);b.x1=Math.max(b.x1,c.x1);b.y0=Math.min(b.y0,c.y0);b.y1=Math.max(b.y1,c.y1);grew=true;}}}
+   if(gx<tx&&gy<ty){g.add(o);b.x0=Math.min(b.x0,c.x0);b.x1=Math.max(b.x1,c.x1);b.y0=Math.min(b.y0,c.y0);b.y1=Math.max(b.y1,c.y1);grew=true;}}}
  return[...g];}
 function startMove(pid,id,q,mode){const pg=pages.get(pid);act={type:'xf',mode:mode||'move',pid,id,start:q,orig:[...sel.items],base:pg.items,bb:sel.bb,pushed:false};}
 // hold the pen still on something for half a second: it is picked up and the same drag moves it
@@ -722,12 +724,13 @@ function updateOpts(){const t=T.tool;let h='';
  else if(t==='tx')h='<span class="lbl">Tap the page to type. Tap text to edit it.</span>'+swatches(PEN_COLORS,T.pen.c,'pen.c');
  else if(t==='lasso')h='<span class="lbl">Circle things to select. Drag to move, pull the corner dot to resize. Tap a picture or text to pick it.</span>';
  else if(t==='tape')h=swatches(TAPE_COLORS,T.tape.c,'tape.c')+'<span class="lbl">Drag to lay tape over an answer. Tap tape to peek under it.</span>';
- else if(t==='clip')h='<span class="lbl">Drag a box around anything on the page. It is saved as a picture in the notebook you pick.</span>';
- else if(t==='seltext')h='<span class="lbl">Press and drag over the words, then Copy or Send. Works on PDFs you import from now on. Scanned pages have no text to pick.</span>';
+ else if(t==='clip')h='<span class="lbl">Drag a box around anything on the page. It is saved as a picture in </span>'+destBtn();
+ else if(t==='seltext')h='<span class="lbl">Press and drag over the words, then Copy or Send. Works on PDFs you import from now on. Scanned pages have no text to pick. Send goes to </span>'+destBtn();
  else if(t==='laser')h='<span class="lbl">Points without leaving a mark.</span>';
  opts.innerHTML=h;}
+function destBtn(){const d=clipDefault();return'<button class="btn" data-dest="1">'+esc(d?d.title:'Pick a notebook')+' · change</button>';}
 function setOpt(key,v){const[a,b]=key.split('.');T[a][b]=(b==='w')?+v:v;savePrefs();updateOpts();}
-opts.addEventListener('click',e=>{const b=e.target.closest('[data-o]');if(b)setOpt(b.dataset.o,b.dataset.v);});
+opts.addEventListener('click',e=>{if(e.target.closest('[data-dest]')){chooseDest();return;}const b=e.target.closest('[data-o]');if(b)setOpt(b.dataset.o,b.dataset.v);});
 opts.addEventListener('change',e=>{const k=e.target.dataset&&e.target.dataset.oc;if(k)setOpt(k,e.target.value);});
 let focusOn=false;
 function setFocus(on){focusOn=on;$('#editor').classList.toggle('focus',on);try{if(on&&document.documentElement.requestFullscreen)document.documentElement.requestFullscreen().catch(()=>{});else if(!on&&document.fullscreenElement)document.exitFullscreen().catch(()=>{});}catch(e){}updateBar();relayout();}
@@ -790,15 +793,21 @@ $('#fImg').addEventListener('change',async e=>{const f=e.target.files[0];e.targe
   const it={t:'img',x:(pg.w-w)/2,y:cy-h/2,w,h,src};pushUndo(pg);pg.items.push(it);render(pg.id);markDirty(pg);T.tool='lasso';updateBar();updateOpts();setSel(pg.id,[it]);toast('Picture added. Drag it, or pull the corner dot to resize.');}
  catch(err){toast(err.message||'Could not add that picture.',4000);}});
 function loadScript(src){return new Promise((res,rej)=>{const s=document.createElement('script');s.src=src;s.onload=res;s.onerror=()=>rej(new Error('Could not load the PDF reader. Check your connection.'));document.head.appendChild(s);});}
-async function importPdf(file){const say=busy('Importing '+file.name);
+async function importPdf(file,stay){const say=busy('Importing '+file.name);
  try{say('Reading the PDF…');const buf=await file.arrayBuffer(),L=await ensurePdfJs(),doc=await L.getDocument({data:new Uint8Array(buf.slice(0))}).promise,n=Math.min(doc.numPages,3000);
   const id=uid(),fid=uid()+uid(),pdf={f:fid,n,w:612,h:792,x:{}};
   for(let i=1;i<=n;i++){if(i%25===0)say('Page '+i+' of '+n);const v=(await doc.getPage(i)).getViewport({scale:1}),w=Math.round(v.width),h=Math.round(v.height);if(i===1){pdf.w=w;pdf.h=h;}else if(w!==pdf.w||h!==pdf.h)pdf.x[i]=[w,h];}
   say('Saving…');await Store.set('f'+fid,{buf,name:file.name});PDFS.set(fid,Promise.resolve(doc));
   const book={id,title:file.name.replace(/\.pdf$/i,'').slice(0,80)||'Imported PDF',cover:COVERS[lib.notebooks.length%COVERS.length],tpl:'blank',paper:'white',folder:curFolder||'',pages:Array.from({length:n},(_,i)=>id+'_'+(i+1)),pdf,updated:Date.now()};
-  lib.notebooks.unshift(book);await Store.set('lib',{v:1,json:JSON.stringify(lib)});unbusy();await openNotebook(book.id);}
+  lib.notebooks.unshift(book);await Store.set('lib',{v:1,json:JSON.stringify(lib)});libDirty=true;queueSave(100);unbusy();if(stay)renderLib();else await openNotebook(book.id);}
  catch(err){unbusy();toast((err&&err.message)||'Could not import that PDF.',5000);renderLib();}}
-$('#fPdf').addEventListener('change',e=>{const f=e.target.files[0];e.target.value='';if(f)importPdf(f);});
+$('#fPdf').addEventListener('change',async e=>{const fs=[...e.target.files];e.target.value='';for(let i=0;i<fs.length;i++)await importPdf(fs[i],fs.length>1);if(fs.length>1)toast('Added '+fs.length+' PDFs');});
+/* the iPad Shortcut saves what you share as a PDF in the Files folder "Quire Inbox", then opens Quire at #inbox */
+let wantInbox=location.hash==='#inbox';
+async function inboxPrompt(){if(!wantInbox||nb)return;wantInbox=false;try{history.replaceState(null,'',location.pathname);}catch(e){}
+ const r=await ask('<h2>Add what you shared</h2><p>It was saved as a PDF in the Files folder <b>Quire Inbox</b> (iCloud Drive, inside Shortcuts). Tap Choose, then tap the file. You can pick several.</p><div class="acts"><button class="btn" data-m="no">Not now</button><button class="btn pri" data-m="ok">Choose</button></div>');
+ if(r)$('#fPdf').click();}
+window.addEventListener('hashchange',()=>{if(location.hash==='#inbox'){wantInbox=true;inboxPrompt();}});
 $('#bImport').addEventListener('click',()=>$('#fPdf').click());
 
 /* ---------- library ---------- */
@@ -898,15 +907,21 @@ async function goSource(f){const b=lib.notebooks.find(x=>x.id===f.nb);if(!b){toa
  await closeNotebook(true);await openNotebook(b.id);if(nb&&nb.id===b.id){if(pages.has(f.pg))requestAnimationFrame(()=>goPage(f.pg));else toast('That page is no longer in the notebook.',4000);}}
 
 /* ---------- clip a region into another notebook ---------- */
-async function pickDest(what){
- const others=lib.notebooks.filter(b=>b.id!==nb.id),def=others.some(b=>b.id===T.clipTo)?T.clipTo:'__new';
- return ask('<h2>Send '+what+' to</h2><div class="pick">'+others.map(b=>'<label><input type="radio" name="dest" value="'+b.id+'"'+(b.id===def?' checked':'')+'><span>'+esc(b.title)+'</span></label>').join('')+
+function clipDefault(){const ok=b=>b&&(!nb||b.id!==nb.id);let d=lib.notebooks.find(b=>b.id===T.clipTo);if(ok(d))return d;
+ d=lib.notebooks.filter(b=>ok(b)&&/^things i learned$/i.test((b.title||'').trim())).sort((x,y)=>(y.updated||0)-(x.updated||0))[0];return d||null;}
+// ask where clips should go; the answer is remembered and used from then on without asking
+async function chooseDest(){
+ const others=lib.notebooks.filter(b=>!nb||b.id!==nb.id),cur=clipDefault(),def=cur?cur.id:'__new';
+ const r=await ask('<h2>Send clips to</h2><p>Clips and picked words go here from now on, without asking.</p><div class="pick">'+others.map(b=>'<label><input type="radio" name="dest" value="'+b.id+'"'+(b.id===def?' checked':'')+'><span>'+esc(b.title)+'</span></label>').join('')+
   '<label><input type="radio" name="dest" value="__new"'+(def==='__new'?' checked':'')+'><span>A new notebook</span></label></div><label for="clipNew">Name for the new notebook</label><input type="text" id="clipNew" name="title" value="Things I learned" maxlength="80">'+
-  '<div class="acts"><button class="btn" data-m="no">Cancel</button><button class="btn pri" data-m="ok">Send</button></div>');}
+  '<div class="acts"><button class="btn" data-m="no">Cancel</button><button class="btn pri" data-m="ok">Use this</button></div>');
+ if(!r)return null;let id=r.dest;
+ if(id==='__new'||!id){const d={id:uid(),title:(r.title||'').trim()||'Things I learned',cover:COVERS[lib.notebooks.length%COVERS.length],tpl:'blank',paper:'cream',pages:[],updated:Date.now()};lib.notebooks.unshift(d);id=d.id;libDirty=true;queueSave(100);}
+ T.clipTo=id;savePrefs();updateOpts();return id;}
+async function pickDest(){const d=clipDefault();if(d)return{dest:d.id};const id=await chooseDest();return id?{dest:id}:null;}
 // put something at the end of another notebook, with a line that links back to the page it came from
 async function appendTo(r,pg,h,make){let dest;
- if(r.dest==='__new'||!r.dest){dest={id:uid(),title:(r.title||'').trim()||'Things I learned',cover:COVERS[lib.notebooks.length%COVERS.length],tpl:'blank',paper:'cream',pages:[],updated:Date.now()};lib.notebooks.unshift(dest);}
- else dest=lib.notebooks.find(b=>b.id===r.dest);
+ dest=lib.notebooks.find(b=>b.id===r.dest);if(!dest)return;
  let last=dest.pages.length?await readPage(dest.pages[dest.pages.length-1]):null,y=36;
  if(last){let m=0;for(const it of last.items)m=Math.max(m,bbox(it).y1);y=Math.max(36,m+22);}
  if(!last||last.bg||last.pf||y+h+22>last.h){last={id:uid(),nb:dest.id,tpl:dest.tpl||'blank',paper:dest.paper||'white',w:612,h:792,m:[0,0,0,0],bg:'',items:[],_n:1};dest.pages.push(last.id);y=36;}
@@ -945,7 +960,7 @@ async function refreshOpen(ids){if(!nb)return;const key=i=>JSON.stringify(i);
  updateBar();}
 
 /* ---------- Google: lock screen + Drive sync ---------- */
-const APPV=21,CFG=window.QUIRE||{},GSI='https://accounts.google.com/gsi/client';
+const APPV=22,CFG=window.QUIRE||{},GSI='https://accounts.google.com/gsi/client';
 const unlocked=()=>{try{return localStorage.getItem('quire-unlocked')==='1';}catch(e){return false;}};
 function mergeLib(remote){const del=Object.assign({},remote.deleted,lib.deleted),by=new Map();
  for(const b of lib.notebooks)by.set(b.id,b);
@@ -1073,7 +1088,7 @@ async function start(forceLocal){$('#shelf').textContent='';$('#empty').hidden=t
  if(!ok){$('#libStatus').textContent='Could not reach your saved notebooks.';
   const r=await ask('<h2>Could not reach your notebooks</h2><p>Your saved notebooks did not load. Nothing has been changed or lost. Check your connection and try again.</p><div class="acts"><button class="btn" data-m="no">Use this device only</button><button class="btn pri" data-m="ok">Try again</button></div>');
   return start(!r);}
- $('#bNew').disabled=$('#bImport').disabled=false;renderLib();Sync.paint();if(Sync.valid())Sync.run();else if(Sync.on())Sync.silent();}
+ $('#bNew').disabled=$('#bImport').disabled=false;renderLib();Sync.paint();if(Sync.valid())Sync.run();else if(Sync.on())Sync.silent();inboxPrompt();}
 start(false);
 if(navigator.storage&&navigator.storage.persist)navigator.storage.persist().catch(()=>{});
 if('serviceWorker' in navigator){const had=!!navigator.serviceWorker.controller;let reg=null,pend=false;
