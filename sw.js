@@ -1,6 +1,6 @@
 // Quire offline cache. Bump VERSION whenever index.html changes.
-const VERSION = 'quire-v30';
-const SHELL = ['./', 'index.html', 'config.js', 'manifest.webmanifest', 'icon-180.png', 'icon-512.png', 'pdf.min.js', 'pdf.worker.min.js', 'tts-worker.js', 'kokoro.web.js'];
+const VERSION = 'quire-v31';
+const SHELL = ['./', 'index.html', 'config.js', 'manifest.webmanifest', 'icon-180.png', 'icon-512.png', 'pdf.min.js', 'pdf.worker.min.js', 'tts-worker.js', 'kokoro.web.js', 'tts-fast.js', 'ort/ort.wasm.min.mjs', 'ort/ort-wasm-simd-threaded.mjs'];
 const EXTRA = [
   'https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700&family=Figtree:wght@400;500;600&display=swap'
 ];
@@ -27,7 +27,7 @@ self.addEventListener('fetch', e => {
   const asset = /cdnjs\.cloudflare\.com|fonts\.googleapis\.com|fonts\.gstatic\.com/.test(url.hostname);
   if (!mine && !asset) return;
   e.respondWith((async () => {
-    const c = await caches.open(VERSION);
+    const c = await caches.open(mine && /\/ort\//.test(url.pathname) ? 'voice-runtime' : VERSION);   // the speech engine (14 MB) is kept across app updates
     const hit = await c.match(req, {ignoreSearch: mine});
     const net = fetch(req).then(r => { if (r && (r.ok || r.type === 'opaque')) c.put(req, r.clone()); return r; }).catch(() => null);
     return hit || (await net) || new Response('Offline', {status: 503});

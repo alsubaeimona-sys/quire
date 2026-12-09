@@ -746,12 +746,12 @@ function updateOpts(){const t=T.tool;let h='';
  else if(t==='lasso')h='<span class="lbl">Circle things to select. Drag to move, pull the corner dot to resize. Tap a picture or text to pick it.</span>';
  else if(t==='tape')h=swatches(TAPE_COLORS,T.tape.c,'tape.c')+'<span class="lbl">Drag to lay tape over an answer. Tap tape to peek under it.</span>';
  else if(t==='clip')h='<span class="lbl">Drag a box around anything on the page. It is saved as a picture in </span>'+destBtn();
- else if(t==='seltext')h='<button class="btn" data-read="1">'+(RD.on?'Stop listening':'Listen from this page')+'</button>'+seg(RATES.map(r=>[r,r+'x']),(T.rd&&T.rd.r)||'1','rd.r')+seg([['nat','Natural voice'],['sys','Device voice']],(T.rd&&T.rd.v)||'nat','rd.v')+'<span class="lbl">Tap a word to listen from there. Drag over words to Copy or Send them. PDFs only; scanned pages have no text. Send goes to </span>'+destBtn();
+ else if(t==='seltext')h='<button class="btn" data-read="1">'+(RD.on?'Stop listening':'Listen from this page')+'</button>'+seg(RATES.map(r=>[r,r+'x']),(T.rd&&T.rd.r)||'1','rd.r')+seg([['st','Natural voice'],['kk','Kokoro (slow)'],['sys','Device voice']],rdNat()?rdEng():'sys','rd.v')+(rdNat()&&rdEng()==='st'?'<button class="btn" data-voice="1">Voice: '+VOICES.find(v=>v[0]===rdStyle())[1]+'</button>':'')+'<span class="lbl">Tap a word to listen from there. Drag over words to Copy or Send them. PDFs only; scanned pages have no text. Send goes to </span>'+destBtn();
  else if(t==='laser')h='<span class="lbl">Points without leaving a mark.</span>';
  opts.innerHTML=h;}
 function destBtn(){const d=clipDefault();return'<button class="btn" data-dest="1">'+esc(d?d.title:'Pick a notebook')+' · change</button>';}
 function setOpt(key,v){const[a,b]=key.split('.');T[a]=T[a]||{};T[a][b]=(b==='w')?+v:v;savePrefs();updateOpts();if(a==='rd')rdPrefs();}
-opts.addEventListener('click',e=>{if(e.target.closest('[data-dest]')){chooseDest();return;}if(e.target.closest('[data-read]')){if(RD.on)stopRead();else speakPage();return;}const b=e.target.closest('[data-o]');if(b)setOpt(b.dataset.o,b.dataset.v);});
+opts.addEventListener('click',e=>{if(e.target.closest('[data-dest]')){chooseDest();return;}if(e.target.closest('[data-voice]')){const cur=rdStyle();openPop(e.target.closest('[data-voice]'),'<h3>Voice</h3><div class="menu">'+VOICES.map(v=>'<button data-a="'+v[0]+'">'+v[1]+(v[0]===cur?' \u2713':'')+'</button>').join('')+'</div>',k=>{closePop();setOpt('rd.s',k);});return;}if(e.target.closest('[data-read]')){if(RD.on)stopRead();else speakPage();return;}const b=e.target.closest('[data-o]');if(b)setOpt(b.dataset.o,b.dataset.v);});
 opts.addEventListener('change',e=>{const k=e.target.dataset&&e.target.dataset.oc;if(k)setOpt(k,e.target.value);});
 let focusOn=false;
 function setFocus(on){focusOn=on;$('#editor').classList.toggle('focus',on);try{if(on&&document.documentElement.requestFullscreen)document.documentElement.requestFullscreen().catch(()=>{});else if(!on&&document.fullscreenElement)document.exitFullscreen().catch(()=>{});}catch(e){}updateBar();relayout();}
@@ -1001,9 +1001,10 @@ function searchPop(anchor){openPop(anchor,'<h3>Search this notebook</h3><input t
   if(T.tool!=='seltext'){commitText();clearSel();T.tool='seltext';savePrefs();updateBar();updateOpts();toast('The word is marked in orange on the page. Tap the pen when you want to write again.',5000);}else markAll();});
  const i=$('#sq');let t=0;i.value=hitQ;i.addEventListener('input',()=>{clearTimeout(t);t=setTimeout(()=>runSearch(i.value),300);});i.focus();if(hitQ)runSearch(hitQ);}
 /* ---------- listen: read aloud from any sentence, light it up, keep going page after page ---------- */
-const RD={on:false,paused:false,run:0,q:[],i:0,next:0,done:false,loading:false,bufs:new Map(),asked:new Set(),src:null,utt:null,tok:0,wait:false,heard:false,userT:0};
+const RD={on:false,paused:false,run:0,q:[],i:0,next:0,done:false,loading:false,bufs:new Map(),asked:new Set(),src:null,utt:null,tok:0,uid:0,wait:false,heard:false,userT:0};
 let ttsW=null,actx=null;const RTX=new Map();
-const rdRate=()=>+((T.rd&&T.rd.r)||1)||1,rdNat=()=>((T.rd&&T.rd.v)||'nat')==='nat';
+const rdRate=()=>+((T.rd&&T.rd.r)||1)||1,rdNat=()=>!(T.rd&&T.rd.v==='sys'),rdEng=()=>T.rd&&T.rd.v==='kk'?'kk':'st';
+const VOICES=[['F1','Woman 1'],['F2','Woman 2'],['F3','Woman 3'],['F4','Woman 4'],['F5','Woman 5'],['M1','Man 1'],['M2','Man 2'],['M3','Man 3'],['M4','Man 4'],['M5','Man 5']],rdStyle=()=>(T.rd&&VOICES.some(v=>v[0]===T.rd.s)&&T.rd.s)||'F1';
 function readUI(){playerUI();if(nb&&T.tool==='seltext')updateOpts();}
 function splitRead(text){const bits=text.match(/[^.!?]+[.!?]*\s*/g)||[text],parts=[];for(const b of bits){if(parts.length&&(parts[parts.length-1]+b).length<220)parts[parts.length-1]+=b;else parts.push(b);}return parts.map(x=>x.trim()).filter(Boolean);}
 // the words of one page as one string, plus where each piece of the PDF's text sits in it (same order as the spans of the text layer)
@@ -1028,8 +1029,8 @@ function cutSentences(str){const cuts=[],re=/[.!?]+["'”’)\]]*\s+/g;let a=0,m
   const last=out[out.length-1];if(last&&last[1]===x&&str.slice(last[0],last[1]).trim().length<12&&y-last[0]<=230)last[1]=y;else out.push([x,y]);}
  return out;}
 async function unitsFor(pid){const pg=pages.get(pid);if(!pg)return[];const d=await readData(pg),out=[];
- if(d.typed)for(const t of splitRead(d.typed))out.push({pid,a:-1,b:-1,text:t});
- for(const[a,b]of cutSentences(d.str)){const text=d.str.slice(a,b).replace(/\s+/g,' ').trim();if(/[A-Za-z0-9À-￿]/.test(text))out.push({pid,a,b,text});}return out;}
+ if(d.typed)for(const t of splitRead(d.typed))out.push({id:++RD.uid,pid,a:-1,b:-1,text:t});
+ for(const[a,b]of cutSentences(d.str)){const text=d.str.slice(a,b).replace(/\s+/g,' ').trim();if(/[A-Za-z0-9À-￿]/.test(text))out.push({id:++RD.uid,pid,a,b,text});}return out;}
 async function rdMore(){if(RD.loading||RD.done||!RD.on)return;RD.loading=true;const run=RD.run;
  while(RD.q.length-RD.i<4){if(!nb||RD.next>=nb.pages.length){RD.done=true;break;}const us=await unitsFor(nb.pages[RD.next]);if(run!==RD.run||!RD.on)return;RD.next++;RD.q.push(...us);}
  RD.loading=false;}
@@ -1043,15 +1044,15 @@ function useSys(){T.rd=T.rd||{r:'1'};T.rd.v='sys';savePrefs();}
 async function listenFrom(pid,off){if(!nb)return;stopRead();
  if(rdNat()&&!rdAudio())useSys();   // sound has to be unlocked inside the tap, before any waiting
  if(!rdNat()){if(!('speechSynthesis'in window)){toast('This browser cannot read aloud.',4000);return;}try{speechSynthesis.speak(new SpeechSynthesisUtterance(' '));}catch(e){}}
- let ok=false;try{ok=localStorage.getItem('quire-natvoice')==='1';}catch(e){}
- if(rdNat()&&!ok){const r=await ask('<h2>Get the natural voice?</h2><p>It is a one-time download of about 90 MB, kept on this device. After that your words are turned into speech on the device itself and are not sent anywhere.</p><p>The first sentence takes a few seconds to start.</p><div class="acts"><button class="btn" data-m="no">Use the device voice</button><button class="btn pri" data-m="ok">Download</button></div>');
-  if(!r)useSys();else{try{localStorage.setItem('quire-natvoice','1');}catch(e){}}}
+ const kk=rdEng()==='kk',key=kk?'quire-natvoice':'quire-fastvoice',mb=kk?'90':'260';let ok=false;try{ok=localStorage.getItem(key)==='1';}catch(e){}
+ if(rdNat()&&!ok){const r=await ask('<h2>Get the natural voice?</h2><p>It is a one-time download of about '+mb+' MB, kept on this device. Best done on Wi-Fi. After that your words are turned into speech on the device itself and are not sent anywhere.</p><div class="acts"><button class="btn" data-m="no">Use the device voice</button><button class="btn pri" data-m="ok">Download</button></div>');
+  if(!r)useSys();else{try{localStorage.setItem(key,'1');}catch(e){}}}
  const run=++RD.run,us=await unitsFor(pid);if(run!==RD.run||!nb)return;
  let k=off>0?us.findIndex(u=>u.a>=0&&u.b>off):0;if(k<0)k=us.length;
  RD.on=true;RD.paused=false;RD.heard=false;RD.q=us;RD.i=k;RD.next=nb.pages.indexOf(pid)+1;RD.done=false;RD.loading=false;
  await rdMore();if(run!==RD.run)return;
  if(!RD.q[RD.i]){stopRead();toast('There are no words to read from here on. Reading aloud works on typed text and on PDFs that have real text, not on scans or handwriting.',6000);return;}
- if(rdNat())toast(ttsW?'Preparing the voice…':ok?'Starting the natural voice. A few seconds…':'Getting the natural voice (about 90 MB, once). This can take a minute or two…',120000);
+ if(rdNat())toast(ttsW&&ttsW.eng===rdEng()?'Preparing the voice…':ok?'Starting the natural voice. A few seconds…':'Getting the natural voice (about '+mb+' MB, once). This can take a few minutes…',120000);
  syncText();readUI();rdPlay();}
 function rdPlay(){if(!RD.on)return;rdHalt();const u=RD.q[RD.i],run=RD.run;
  if(!u){if(RD.done){stopRead();toast('Reached the end of the notebook.',3000);}else{RD.loading=false;rdMore().then(()=>{if(run===RD.run&&RD.on)rdPlay();});}return;}
@@ -1068,19 +1069,25 @@ function sysVoice(){const vs=speechSynthesis.getVoices().filter(v=>/^en(-|_)US/i
 function sysPlay(u){const tok=RD.tok,x=new SpeechSynthesisUtterance(u.text),v=sysVoice();x.lang='en-US';if(v)x.voice=v;x.rate=rdRate();x.onend=x.onerror=()=>{if(tok!==RD.tok)return;RD.i++;rdPlay();};RD.utt=x;RD.wait=false;speechSynthesis.speak(x);}
 // the natural voice (Kokoro, open source): made on this device by tts-worker.js, one sentence at a time, a few sentences ahead
 function natFail(msg){toast(msg+' Using the device voice.',6000);useSys();RD.wait=false;if(RD.on)rdPlay();if(nb)updateOpts();}
-function natWorker(){if(ttsW)return true;try{ttsW=new Worker('tts-worker.js',{type:'module'});}catch(e){return false;}
- ttsW.onerror=()=>{ttsW=null;RD.asked.clear();if(RD.on&&rdNat())natFail('The natural voice could not start here.');};
- ttsW.onmessage=e=>{const m=e.data;if(m.type==='progress'){if(RD.on)toast('Getting the natural voice… '+m.pct+'%',60000);return;}
+function natWorker(){const eng=rdEng();if(ttsW&&ttsW.eng!==eng){try{ttsW.terminate();}catch(e){}ttsW=null;RD.asked.clear();}
+ if(ttsW)return true;let w;try{w=ttsW=new Worker(eng==='kk'?'tts-worker.js':'tts-fast.js',{type:'module'});w.eng=eng;}catch(e){return false;}
+ w.onerror=()=>{if(w!==ttsW)return;ttsW=null;RD.asked.clear();if(RD.on&&rdNat())natFail('The natural voice could not start here.');};
+ w.onmessage=e=>{if(w!==ttsW)return;const m=e.data;if(m.type==='progress'){if(RD.on)toast('Getting the natural voice… '+m.pct+'%',60000);return;}
   if(m.type==='dropped'){for(const j of m.list)if(j.run===RD.run)RD.asked.delete(j.i);natPump();return;}
   if(m.run!==RD.run||!RD.on||!rdNat())return;
   if(m.type==='error'){natFail('The natural voice failed ('+String(m.msg).slice(0,80)+').');return;}
   if(m.type==='audio'){const f=new Float32Array(m.buf),b=actx.createBuffer(1,f.length,m.rate);b.getChannelData(0).set(f);RD.bufs.set(m.i,b);if(!RD.heard){RD.heard=true;toast('Reading…',1000);}
-   if(RD.wait&&m.i===RD.i&&!RD.paused)natPlay();else natPump();}};
+   const u=RD.q[RD.i];if(RD.wait&&u&&m.i===u.id&&!RD.paused)natPlay();else natPump();}};
  return true;}
 function natPump(){if(!RD.on||!ttsW||!rdNat())return;
- for(let k=RD.i;k<Math.min(RD.q.length,RD.i+3);k++){if(RD.bufs.has(k)||RD.asked.has(k))continue;RD.asked.add(k);ttsW.postMessage({type:'gen',run:RD.run,i:k,text:RD.q[k].text,speed:rdRate(),voice:'af_heart'});}
- for(const k of[...RD.bufs.keys()])if(k<RD.i-1||k>RD.i+4){RD.bufs.delete(k);RD.asked.delete(k);}}
-function natPlay(){if(!natWorker()||!actx){natFail('The natural voice could not start here.');return;}natPump();const b=RD.bufs.get(RD.i);if(!b){RD.wait=true;playerUI();return;}RD.wait=false;
+ const kk=ttsW.eng==='kk',keep=new Set();for(let k=Math.max(0,RD.i-1);k<Math.min(RD.q.length,RD.i+6);k++)keep.add(RD.q[k].id);
+ for(let k=RD.i;k<Math.min(RD.q.length,RD.i+(kk?3:5));k++){const u=RD.q[k];if(RD.bufs.has(u.id)||RD.asked.has(u.id))continue;RD.asked.add(u.id);ttsW.postMessage({type:'gen',run:RD.run,i:u.id,text:u.text,speed:kk?rdRate():rdRate()*1.05,voice:kk?'af_heart':rdStyle(),steps:4});}
+ for(const k of[...RD.bufs.keys()])if(!keep.has(k)){RD.bufs.delete(k);RD.asked.delete(k);}}
+// when nothing is ready for the sentence she asked for, make its first few words on their own so sound starts sooner
+function rdLead(){const u=RD.q[RD.i];if(!u||u.a<0||u.text.length<110||RD.bufs.has(u.id)||RD.asked.has(u.id))return;const pg=pages.get(u.pid),d=pg&&pg.pf&&RTX.get(pg.pf+':'+pg.pi);if(!d)return;
+ const s=d.str.slice(u.a,u.b),m=/[,;:\u2014]\s/.exec(s.slice(40,100));let c=m?40+m.index+m[0].length:s.indexOf(' ',60)+1;if(c<30||c>s.length-25)return;
+ const mk=(a,b)=>({id:++RD.uid,pid:u.pid,a,b,text:d.str.slice(a,b).replace(/\s+/g,' ').trim()});RD.q.splice(RD.i,1,mk(u.a,u.a+c),mk(u.a+c,u.b));}
+function natPlay(){if(!natWorker()||!actx){natFail('The natural voice could not start here.');return;}rdLead();natPump();const b=RD.bufs.get(RD.q[RD.i].id);if(!b){RD.wait=true;playerUI();return;}RD.wait=false;
  const tok=RD.tok,x=actx.createBufferSource();x.buffer=b;x.connect(actx.destination);x.onended=()=>{if(tok!==RD.tok)return;RD.src=null;RD.i++;rdPlay();};x.start(actx.currentTime+.06);RD.src=x;playerUI();}
 // light up the sentence being read, and keep it in view unless she has just scrolled somewhere herself
 function rdSpans(v){return v&&v.tl?[...v.tl.querySelectorAll('span:not(.markedContent)')]:[];}
@@ -1146,7 +1153,7 @@ async function refreshOpen(ids){if(!nb)return;const key=i=>JSON.stringify(i);
  updateBar();}
 
 /* ---------- Google: lock screen + Drive sync ---------- */
-const APPV=30,CFG=window.QUIRE||{},GSI='https://accounts.google.com/gsi/client';
+const APPV=31,CFG=window.QUIRE||{},GSI='https://accounts.google.com/gsi/client';
 const unlocked=()=>{try{return localStorage.getItem('quire-unlocked')==='1';}catch(e){return false;}};
 function mergeLib(remote){const del=Object.assign({},remote.deleted,lib.deleted),by=new Map();
  for(const b of lib.notebooks)by.set(b.id,b);
