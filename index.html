@@ -169,6 +169,11 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid 
 .textLayer span.markedContent{top:0;height:0}
 .textLayer ::selection{background:#1b62ff}
 .textLayer .endOfContent{display:block;position:absolute;inset:100% 0 0;z-index:-1;cursor:default;-webkit-user-select:none;user-select:none}
+#ruler{position:fixed;z-index:15;width:1600px;height:72px;touch-action:none;cursor:grab;border-top:1.5px solid rgba(40,50,60,.8);border-bottom:1.5px solid rgba(40,50,60,.8);box-shadow:0 2px 10px rgba(0,0,0,.18);-webkit-backdrop-filter:blur(2px);backdrop-filter:blur(2px);
+ background:repeating-linear-gradient(90deg,rgba(40,50,60,.85) 0 1.5px,transparent 1.5px 50px) 0 0/auto 15px repeat-x,repeating-linear-gradient(90deg,rgba(40,50,60,.6) 0 1px,transparent 1px 10px) 0 0/auto 8px repeat-x,repeating-linear-gradient(90deg,rgba(40,50,60,.85) 0 1.5px,transparent 1.5px 50px) 0 100%/auto 15px repeat-x,repeating-linear-gradient(90deg,rgba(40,50,60,.6) 0 1px,transparent 1px 10px) 0 100%/auto 8px repeat-x,rgba(250,250,244,.66)}
+#bar,#opts{position:relative;z-index:16}
+#rAng{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);font:600 14px system-ui,sans-serif;color:#27323a;pointer-events:none}
+#rRot{position:absolute;left:calc(50% + 150px);top:50%;width:36px;height:36px;margin:-18px 0 0 -18px;border-radius:50%;background:#1f6f8b;opacity:.9;cursor:crosshair}
 #selbar{position:fixed;z-index:25;display:flex;gap:2px;background:var(--chrome);border:1px solid var(--line);border-radius:10px;padding:3px;box-shadow:var(--shadow)}
 #selbar button{padding:7px 11px;border-radius:7px;font-size:13px;font-weight:600;white-space:nowrap}
 #crumb{max-width:1100px;margin:0 auto 20px;display:flex;align-items:center;gap:14px}
@@ -204,7 +209,8 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid 
   <div id="modal" hidden></div>
   <div id="toast" hidden></div>
   <div id="mini" hidden></div>
-  <div id="selbar" hidden><button data-x="copy">Copy</button><button data-x="send">Send to notebook</button></div>
+  <div id="selbar" hidden><button data-x="copy">Copy</button><button data-x="send">Send to notebook</button><button data-x="read">Read aloud</button></div>
+  <div id="ruler" hidden><span id="rAng"></span><i id="rRot" title="Drag to turn the ruler"></i></div>
   <input type="file" id="fImg" accept="image/*" hidden>
   <input type="file" id="fPdf" accept="application/pdf,.pdf" multiple hidden>
 </div>
@@ -232,12 +238,12 @@ const ICON={
  pen:'M4 20l1-5L16 4l4 4L9 19l-5 1zM14 6l4 4',hl:'M6 15l8-10 5 4-8 10H6v-4zM4 21h9',er:'M8 20l-4-4a2 2 0 010-3l9-9 8 8-8 8H8zM10 9l6 6M8 20h12',
  lasso:'M12 4c5 0 9 2.5 9 6s-4 6-9 6-9-2.5-9-6 4-6 9-6zM7 15.5c0 3 3 2.5 3 5.500',sh:'M3 13h8v8H3zM16 3l5 8H11zM17.500 13.500a4 4 0 100 8 4 4 0 000-8z',
  tx:'M5 6V4h14v2M12 4v16M9 20h6',img:'M4 5h16v14H4zM4 16l5-5 4 4 3-3 4 4M15.500 9.500h.01',tape:'M3 9l12-5 6 11-12 5zM8 7l6 11',
- laser:'M4 20L13 11M16 4v3M20 8h-3M19 5l-2 2',clip:'M6 2v16h16M2 6h16v16',seltext:'M8 4h2a2 2 0 012 2 2 2 0 012-2h2M8 20h2a2 2 0 002-2 2 2 0 002 2h2M12 6v12M10 12h4',focus:'M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5',margins:'M3 3h18v18H3zM8 3v18M16 3v18',pages:'M8 3h11v14H8zM5 7v14h11',
+ laser:'M4 20L13 11M16 4v3M20 8h-3M19 5l-2 2',clip:'M6 2v16h16M2 6h16v16',seltext:'M8 4h2a2 2 0 012 2 2 2 0 012-2h2M8 20h2a2 2 0 002-2 2 2 0 002 2h2M12 6v12M10 12h4',focus:'M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5',margins:'M3 3h18v18H3zM8 3v18M16 3v18',pages:'M8 3h11v14H8zM5 7v14h11',ruler:'M2 8h20v8H2zM6 8v3M10 8v4M14 8v3M18 8v4',
  more:'M5 12h.01M12 12h.01M19 12h.01',finger:'M9 11V5a1.500 1.500 0 013 0v5l5 1.200a2 2 0 011.500 2.200L18 19a2 2 0 01-2 2h-4.500a3 3 0 01-2.400-1.200L5 14.500a1.400 1.400 0 012.200-1.700L9 14.500'};
 const ico=n=>'<svg viewBox="0 0 24 24"><path d="'+ICON[n]+'"/></svg>';
 
 /* ---------- preferences (per device) ---------- */
-const T={tool:'pen',pen:{k:'fountain',c:'#1b1f3b',w:2.2},hl:{c:'#ffd84d',w:16},er:{mode:'stroke',w:12},sh:{k:'rect'},tape:{c:'#f2b8c6'},finger:false,zoom:1,allPages:false,zlock:false,scr:{on:'yes'},mini:{tools:['pen','hl','er','undo'],pos:'tr',colors:false}};
+const T={tool:'pen',pen:{k:'fountain',c:'#1b1f3b',w:2.2},hl:{c:'#ffd84d',w:16},er:{mode:'stroke',w:12},sh:{k:'rect'},tape:{c:'#f2b8c6'},finger:false,zoom:1,allPages:false,zlock:false,scr:{on:'yes'},rd:{r:'1'},mini:{tools:['pen','hl','er','undo'],pos:'tr',colors:false}};
 try{const p=JSON.parse(localStorage.getItem('quire-prefs')||'null');if(p)for(const k in T)if(k in p)T[k]=typeof T[k]==='object'?Object.assign(T[k],p[k]):p[k];}catch(e){}
 const savePrefs=()=>{try{localStorage.setItem('quire-prefs',JSON.stringify(T));}catch(e){}};
 if(T.zlock)T.zoom=1;
@@ -492,7 +498,7 @@ function commitText(){if(!editing)return;const e=editing;editing=null;const pg=p
 
 /* ---------- pointer input ---------- */
 function toPage(e,v,pg){const r=v.over.getBoundingClientRect();return{x:(e.clientX-r.left)/v.S-pg.m[0],y:(e.clientY-r.top)/v.S-pg.m[1]};}
-function addPt(a,e,v,pg){const q=toPage(e,v,pg),p=a.item.p,n=p.length;let pr;
+function addPt(a,e,v,pg){if(a.rule)e=ruleSnap(a.rule,e);const q=toPage(e,v,pg),p=a.item.p,n=p.length;let pr;
  if(n){const d=Math.hypot(q.x-p[n-3]/10,q.y-p[n-2]/10);if(d<.45)return;
   if(e.pointerType==='pen'&&e.pressure>0)pr=e.pressure;else pr=clamp(.9-d*v.S/22,.25,.9);pr=a.pr*.65+pr*.35;}
  else pr=(e.pointerType==='pen'&&e.pressure>0)?e.pressure:.5;
@@ -561,7 +567,7 @@ function onDown(e){
  if(tool!=='lasso')clearSel();
  if(tool==='pen'||tool==='hl'||tool==='laser'){
   const it=tool==='pen'?{t:'s',k:T.pen.k,c:T.pen.c,w:T.pen.w,p:[]}:tool==='hl'?{t:'s',k:'hl',c:T.hl.c,w:T.hl.w,p:[]}:{t:'s',k:'ball',c:'#ff2d2d',w:3,p:[]};
-  act={type:tool==='laser'?'laser':'draw',pid,id:e.pointerId,item:it,pr:.5,drawn:1};addPt(act,e,v,pg);liveStroke();}
+  act={type:tool==='laser'?'laser':'draw',pid,id:e.pointerId,item:it,pr:.5,drawn:1};if(tool!=='laser')act.rule=ruleFor(e);addPt(act,e,v,pg);liveStroke();}
  else if(tool==='er'){act={type:'erase',pid,id:e.pointerId,last:q,pushed:false};eraseMove(q);}
  else if(tool==='sh'||tool==='tape'){act={type:'shape',pid,id:e.pointerId,start:q,item:tool==='sh'?{t:'sh',k:T.sh.k,x1:q.x,y1:q.y,x2:q.x,y2:q.y,c:T.pen.c,w:T.pen.w}:{t:'tp',x1:q.x,y1:q.y,x2:q.x,y2:q.y,c:T.tape.c,w:20,open:false}};}
  else if(tool==='tx'){act={type:'text',pid,id:e.pointerId,start:q};}
@@ -604,7 +610,7 @@ function onUp(e){clearTimeout(holdT);
  if(!act||e.pointerId!==act.id)return;const a=act;act=null;const v=views.get(a.pid),pg=pages.get(a.pid);if(!v||!pg)return;
  const cancelled=e.type==='pointercancel';
  if(a.type==='draw'){clearOver(v);if(cancelled||!a.item.p.length)return;
-  if(T.scr.on==='yes'&&a.item.k!=='hl'&&scratchErase(pg,a.item)){render(a.pid);markDirty(pg);return;}
+  if(T.scr.on==='yes'&&!a.rule&&a.item.k!=='hl'&&scratchErase(pg,a.item)){render(a.pid);markDirty(pg);return;}
   pushUndo(pg);pg.items.push(a.item);
   if(a.item.k==='hl'||pg.items.some(i=>i.t==='tp'))render(a.pid);else{const c=v.base.getContext('2d');setT(c,v,pg);drawStroke(c,a.item,(PAPERS[pg.paper]||PAPERS.white).dark);}
   markDirty(pg);}
@@ -698,15 +704,15 @@ function updateBar(){if(!nb)return;const n=nb.pages.indexOf(cur)+1;
   '<button class="tb wide" data-b="margins" title="Margins">'+ico('margins')+'Margins</button>'+
   '<button class="tb wide" data-b="pages" title="Pages">'+ico('pages')+(n||1)+' / '+nb.pages.length+'</button>'+
   '<button class="tb wide" data-b="zoom" title="Zoom">'+(T.zlock?'Fits, locked':Math.round(T.zoom*100)+'%')+'</button>'+
-  tbtn('finger','finger',T.finger?'Finger draws (on). Two fingers scroll and zoom.':'Draw with a finger (off). Pencil always draws.',T.finger)+
+  tbtn('ruler','ruler','Ruler: draw next to its edge for a straight line',R.on)+tbtn('finger','finger',T.finger?'Finger draws (on). Two fingers scroll and zoom.':'Draw with a finger (off). Pencil always draws.',T.finger)+
   tbtn('focus','focus','Full screen with a small toolbar')+tbtn('more','more','Page and paper options');
  $('#nbTitle').textContent=nb.title;setStatus(dirty.size||libDirty||flushing?'saving':'saved');
  $('#editor').classList.toggle('finger',T.finger);$('#editor').classList.toggle('lockz',!!T.zlock);$('#editor').classList.toggle('zoomed',T.zoom>1.01);$('#editor').classList.toggle('seltext',T.tool==='seltext');syncText();
  const mini=$('#mini'),mc=T.mini;mini.hidden=!focusOn;mini.className=mc.pos;$('#editor').classList.toggle('minitop',focusOn&&(mc.pos==='tr'||mc.pos==='tl'));
- if(focusOn)mini.innerHTML=MINI.filter(x=>mc.tools.includes(x[0])).map(x=>x[0]==='undo'||x[0]==='redo'?tbtn(x[0],x[0],x[1],false,!(x[0]==='undo'?undo:redo).length):x[0]==='margins'||x[0]==='pages'?tbtn(x[0],x[0],x[1]):tbtn('tool:'+x[0],x[0],x[1],T.tool===x[0])).join('')+
+ if(focusOn)mini.innerHTML=MINI.filter(x=>mc.tools.includes(x[0])).map(x=>x[0]==='undo'||x[0]==='redo'?tbtn(x[0],x[0],x[1],false,!(x[0]==='undo'?undo:redo).length):x[0]==='margins'||x[0]==='pages'?tbtn(x[0],x[0],x[1]):x[0]==='ruler'?tbtn('ruler','ruler',x[1],R.on):tbtn('tool:'+x[0],x[0],x[1],T.tool===x[0])).join('')+
   (mc.colors?PEN_COLORS.slice(0,5).map(c=>'<button class="sw'+(c===(T.tool==='hl'?T.hl.c:T.pen.c)?' on':'')+'" style="background:'+c+'" data-mc="'+c+'" aria-label="Color '+c+'"></button>').join(''):'')+
   '<span class="msep"></span>'+tbtn('minicfg','more','Choose what this toolbar shows')+tbtn('focus','focus','Leave full screen');}
-const MINI=[['pen','Pen'],['hl','Highlighter'],['er','Eraser'],['lasso','Lasso'],['sh','Shapes'],['tx','Text box'],['tape','Tape'],['laser','Laser pointer'],['clip','Clip to a notebook'],['seltext','Select text'],['undo','Undo'],['redo','Redo'],['margins','Margins'],['pages','Pages']];
+const MINI=[['pen','Pen'],['hl','Highlighter'],['er','Eraser'],['lasso','Lasso'],['sh','Shapes'],['tx','Text box'],['tape','Tape'],['laser','Laser pointer'],['clip','Clip to a notebook'],['seltext','Select text'],['undo','Undo'],['redo','Redo'],['ruler','Ruler'],['margins','Margins'],['pages','Pages']];
 async function miniConfig(){const mc=T.mini,POS=[['tr','Top right'],['tl','Top left'],['br','Bottom right'],['bl','Bottom left'],['rv','Right side, stacked'],['lv','Left side, stacked']];
  const r=await ask('<h2>Full-screen toolbar</h2><p>Pick what the small toolbar shows and where it sits.</p><div class="pick two">'+MINI.map(x=>'<label><input type="checkbox" name="t_'+x[0]+'"'+(mc.tools.includes(x[0])?' checked':'')+'><span>'+x[1]+'</span></label>').join('')+
   '<label><input type="checkbox" name="colors"'+(mc.colors?' checked':'')+'><span>Five pen colors</span></label></div><label>Where it sits</label><div class="pick two">'+POS.map(x=>'<label><input type="radio" name="pos" value="'+x[0]+'"'+(mc.pos===x[0]?' checked':'')+'><span>'+x[1]+'</span></label>').join('')+
@@ -725,12 +731,12 @@ function updateOpts(){const t=T.tool;let h='';
  else if(t==='lasso')h='<span class="lbl">Circle things to select. Drag to move, pull the corner dot to resize. Tap a picture or text to pick it.</span>';
  else if(t==='tape')h=swatches(TAPE_COLORS,T.tape.c,'tape.c')+'<span class="lbl">Drag to lay tape over an answer. Tap tape to peek under it.</span>';
  else if(t==='clip')h='<span class="lbl">Drag a box around anything on the page. It is saved as a picture in </span>'+destBtn();
- else if(t==='seltext')h='<span class="lbl">Press and drag over the words, then Copy or Send. Works on PDFs you import from now on. Scanned pages have no text to pick. Send goes to </span>'+destBtn();
+ else if(t==='seltext')h='<button class="btn" data-read="1">'+(speakN>0?'Stop reading':'Read this page aloud')+'</button>'+seg([['1','1x'],['1.3','1.3x'],['1.7','1.7x'],['2.2','2.2x']],(T.rd&&T.rd.r)||'1','rd.r')+'<span class="lbl">Drag over words to Copy, Send or Read them. PDFs only; scanned pages have no text. Send goes to </span>'+destBtn();
  else if(t==='laser')h='<span class="lbl">Points without leaving a mark.</span>';
  opts.innerHTML=h;}
 function destBtn(){const d=clipDefault();return'<button class="btn" data-dest="1">'+esc(d?d.title:'Pick a notebook')+' · change</button>';}
 function setOpt(key,v){const[a,b]=key.split('.');T[a][b]=(b==='w')?+v:v;savePrefs();updateOpts();}
-opts.addEventListener('click',e=>{if(e.target.closest('[data-dest]')){chooseDest();return;}const b=e.target.closest('[data-o]');if(b)setOpt(b.dataset.o,b.dataset.v);});
+opts.addEventListener('click',e=>{if(e.target.closest('[data-dest]')){chooseDest();return;}if(e.target.closest('[data-read]')){if(speakN>0)stopRead();else speakPage();return;}const b=e.target.closest('[data-o]');if(b)setOpt(b.dataset.o,b.dataset.v);});
 opts.addEventListener('change',e=>{const k=e.target.dataset&&e.target.dataset.oc;if(k)setOpt(k,e.target.value);});
 let focusOn=false;
 function setFocus(on){focusOn=on;$('#editor').classList.toggle('focus',on);try{if(on&&document.documentElement.requestFullscreen)document.documentElement.requestFullscreen().catch(()=>{});else if(!on&&document.fullscreenElement)document.exitFullscreen().catch(()=>{});}catch(e){}updateBar();relayout();}
@@ -745,6 +751,7 @@ const barClick=e=>{const b=e.target.closest('[data-b]');if(!b)return;const a=b.d
   else if(z==='1'){T.zlock=false;setZoom(1,null,null,true);stage.scrollLeft=0;}
   else{T.zlock=false;setZoom(+z);}});
  else if(a==='pages')pagesPop(b);
+ else if(a==='ruler')toggleRuler();
  else if(a==='more')morePop(b);
  else if(a==='focus')setFocus(!focusOn);
  else if(a==='sync')syncTap();
@@ -868,7 +875,7 @@ async function openNotebook(id){const b=lib.notebooks.find(x=>x.id===id);if(!b)r
   await Promise.all([work(),work(),work(),work(),work(),work()]);if(b.m)for(const q of pages.values())q.m=b.m.slice();}
  catch(e){unbusy();toast('Could not open the notebook. Check your connection and try again.',5000);return;}
  nb=b;cur=b.pages[0];unbusy();$('#library').hidden=true;$('#editor').hidden=false;updateBar();updateOpts();buildViews();stage.scrollTop=0;stage.scrollLeft=0;}
-async function closeNotebook(quiet){if(focusOn)setFocus(false);commitText();clearSel();clearTimeout(saveTimer);await flush();if(nbTouched&&nb)await makeCover(nb);nbTouched=false;io.disconnect();views.clear();pagesEl.textContent='';nb=null;$('#editor').hidden=true;$('#library').hidden=false;if(Sync.stale){Sync.stale=false;await loadLib();}renderLib();if(quiet)return;if(Sync.valid())Sync.run();else if(Sync.on())Sync.silent();}
+async function closeNotebook(quiet){hideRuler();stopRead();if(focusOn)setFocus(false);commitText();clearSel();clearTimeout(saveTimer);await flush();if(nbTouched&&nb)await makeCover(nb);nbTouched=false;io.disconnect();views.clear();pagesEl.textContent='';nb=null;$('#editor').hidden=true;$('#library').hidden=false;if(Sync.stale){Sync.stale=false;await loadLib();}renderLib();if(quiet)return;if(Sync.valid())Sync.run();else if(Sync.on())Sync.silent();}
 
 /* ---------- PDFs: kept as one file, each page drawn from it when needed ---------- */
 const PDFS=new Map(),RAST=new Map();let pdfLib=null,rq=[],rbusy=false,thumbRedraw=null;
@@ -939,6 +946,33 @@ async function sendText(text,pg){const r=await pickDest('these words');if(!r)ret
  try{const it={t:'tx',x:36,y:0,w:540,s:12,c:'#1c2422',text},h=Math.min(680,textLines(it).length*12*1.3);await appendTo(r,pg,h,(y,from)=>[Object.assign({},it,{y,from})]);}
  catch(e){toast('Could not send the words. Try again.',4000);}}
 /* words picked in a PDF: a small Copy / Send bar next to them */
+/* ---------- ruler: a strip that floats over the page; a pen stroke started beside an edge runs straight along it ---------- */
+const ruler=$('#ruler'),RH=72,R={on:false,x:0,y:0,a:0},rp=new Map();let rotId=null;
+function placeRuler(){ruler.style.left=R.x+'px';ruler.style.top=R.y+'px';ruler.style.transform='translate(-50%,-50%) rotate('+R.a+'rad)';$('#rAng').textContent=Math.round(((-R.a*180/Math.PI)%180+180)%180)+'°';}
+function snapAng(a){const st=Math.PI/4,k=Math.round(a/st)*st;return Math.abs(a-k)<.035?k:a;}
+function hideRuler(){R.on=false;ruler.hidden=true;rp.clear();rotId=null;}
+function toggleRuler(){if(R.on)hideRuler();else{R.on=true;const r=stage.getBoundingClientRect();R.x=r.left+r.width/2;R.y=r.top+r.height/2;R.a=0;ruler.hidden=false;placeRuler();toast('Draw right next to either edge for a straight line. Drag the ruler to move it. Twist it with two fingers, or drag the blue dot, to turn it.',7000);}updateBar();}
+function ruleFor(e){if(!R.on)return null;const ux=Math.cos(R.a),uy=Math.sin(R.a),nx=-uy,ny=ux,d=(e.clientX-R.x)*nx+(e.clientY-R.y)*ny,sg=d<0?-1:1;if(Math.abs(d)-RH/2>30)return null;const o=RH/2+1.5;return{ox:R.x+nx*sg*o,oy:R.y+ny*sg*o,ux,uy};}
+function ruleSnap(r,e){const t=(e.clientX-r.ox)*r.ux+(e.clientY-r.oy)*r.uy;return{clientX:r.ox+t*r.ux,clientY:r.oy+t*r.uy,pressure:e.pressure,pointerType:e.pointerType};}
+ruler.addEventListener('pointerdown',e=>{e.preventDefault();e.stopPropagation();if(e.pointerType==='touch'&&(act||Date.now()-penSeen<1200))return;   // a resting palm does not push the ruler
+ try{ruler.setPointerCapture(e.pointerId);}catch(_){}rp.set(e.pointerId,{x:e.clientX,y:e.clientY});if(e.target.id==='rRot')rotId=e.pointerId;});
+ruler.addEventListener('pointermove',e=>{const p=rp.get(e.pointerId);if(!p)return;const x=e.clientX,y=e.clientY;
+ if(e.pointerId===rotId)R.a=snapAng(Math.atan2(y-R.y,x-R.x));
+ else if(rp.size>=2&&rotId==null){const o=[...rp.entries()].find(z=>z[0]!==e.pointerId)[1],a0=Math.atan2(p.y-o.y,p.x-o.x),a1=Math.atan2(y-o.y,x-o.x);R.a+=a1-a0;R.x+=(x-p.x)/2;R.y+=(y-p.y)/2;}
+ else if(rotId==null){R.x+=x-p.x;R.y+=y-p.y;}
+ p.x=x;p.y=y;placeRuler();});
+const rEnd=e=>{if(!rp.delete(e.pointerId))return;if(e.pointerId===rotId)rotId=null;R.a=snapAng(R.a);placeRuler();};
+ruler.addEventListener('pointerup',rEnd);ruler.addEventListener('pointercancel',rEnd);
+/* ---------- read aloud, with the voice built into the device ---------- */
+let speakN=0,speakGen=0;
+function readUI(){const b=$('#selbar [data-x=read]');if(b)b.textContent=speakN>0?'Stop':'Read aloud';if(nb&&T.tool==='seltext')updateOpts();}
+function stopRead(){speakGen++;const was=speakN;speakN=0;try{window.speechSynthesis&&speechSynthesis.cancel();}catch(e){}if(was)readUI();}
+function readAloud(text){if(!('speechSynthesis'in window)){toast('This browser cannot read aloud.',4000);return;}stopRead();
+ const bits=text.match(/[^.!?]+[.!?]*\s*/g)||[text],parts=[];for(const b of bits){if(parts.length&&(parts[parts.length-1]+b).length<220)parts[parts.length-1]+=b;else parts.push(b);}
+ const g=speakGen;speakN=parts.length;for(const t of parts){const u=new SpeechSynthesisUtterance(t);u.lang='en-US';u.rate=+((T.rd&&T.rd.r)||1);u.onend=u.onerror=()=>{if(g!==speakGen)return;if(--speakN<=0){speakN=0;readUI();}};speechSynthesis.speak(u);}
+ readUI();}
+function speakPage(){const v=views.get(cur),tl=v&&v.sheet.querySelector('.textLayer'),text=tl?[...tl.querySelectorAll('span')].map(x=>x.textContent).join(' ').replace(/\s+/g,' ').trim():'';
+ if(!text){toast('There are no words to read on this page. Reading aloud works on imported PDFs that have real text.',5000);return;}readAloud(text);}
 const selbar=$('#selbar');let selT=0;
 function pickedText(){const z=window.getSelection();if(!z||z.isCollapsed||!z.rangeCount)return null;const n=z.anchorNode&&(z.anchorNode.nodeType===1?z.anchorNode:z.anchorNode.parentElement),tl=n&&n.closest&&n.closest('.textLayer');
  if(!tl)return null;const text=z.toString().replace(/\s*\n\s*/g,' ').trim();return text?{text,pid:tl.closest('.pg').dataset.id,rect:z.getRangeAt(0).getBoundingClientRect()}:null;}
@@ -947,6 +981,7 @@ document.addEventListener('selectionchange',()=>{clearTimeout(selT);selT=setTime
 selbar.addEventListener('pointerdown',e=>e.preventDefault());selbar.addEventListener('mousedown',e=>e.preventDefault());
 selbar.addEventListener('click',async e=>{const b=e.target.closest('[data-x]'),z=pickedText();if(!b||!z)return;
  if(b.dataset.x==='copy'){try{await navigator.clipboard.writeText(z.text);toast('Copied');}catch(x){toast('Use the Copy option your device shows for the selection.',4000);}}
+ else if(b.dataset.x==='read'){if(speakN>0)stopRead();else readAloud(z.text);}
  else{selbar.hidden=true;const pg=pages.get(z.pid);if(pg)sendText(z.text,pg);}});
 /* after a sync brings in pages of the notebook that is open, show them without dropping anything being written */
 async function refreshOpen(ids){if(!nb)return;const key=i=>JSON.stringify(i);
@@ -960,7 +995,7 @@ async function refreshOpen(ids){if(!nb)return;const key=i=>JSON.stringify(i);
  updateBar();}
 
 /* ---------- Google: lock screen + Drive sync ---------- */
-const APPV=22,CFG=window.QUIRE||{},GSI='https://accounts.google.com/gsi/client';
+const APPV=26,CFG=window.QUIRE||{},GSI='https://accounts.google.com/gsi/client';
 const unlocked=()=>{try{return localStorage.getItem('quire-unlocked')==='1';}catch(e){return false;}};
 function mergeLib(remote){const del=Object.assign({},remote.deleted,lib.deleted),by=new Map();
  for(const b of lib.notebooks)by.set(b.id,b);
