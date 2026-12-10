@@ -253,7 +253,7 @@ const ICON={
  pen:'M4 20l1-5L16 4l4 4L9 19l-5 1zM14 6l4 4',hl:'M6 15l8-10 5 4-8 10H6v-4zM4 21h9',er:'M8 20l-4-4a2 2 0 010-3l9-9 8 8-8 8H8zM10 9l6 6M8 20h12',
  lasso:'M12 4c5 0 9 2.5 9 6s-4 6-9 6-9-2.5-9-6 4-6 9-6zM7 15.5c0 3 3 2.5 3 5.500',sh:'M3 13h8v8H3zM16 3l5 8H11zM17.500 13.500a4 4 0 100 8 4 4 0 000-8z',
  tx:'M5 6V4h14v2M12 4v16M9 20h6',img:'M4 5h16v14H4zM4 16l5-5 4 4 3-3 4 4M15.500 9.500h.01',tape:'M3 9l12-5 6 11-12 5zM8 7l6 11',
- laser:'M4 20L13 11M16 4v3M20 8h-3M19 5l-2 2',clip:'M6 2v16h16M2 6h16v16',seltext:'M8 4h2a2 2 0 012 2 2 2 0 012-2h2M8 20h2a2 2 0 002-2 2 2 0 002 2h2M12 6v12M10 12h4',focus:'M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5',margins:'M3 3h18v18H3zM8 3v18M16 3v18',pages:'M8 3h11v14H8zM5 7v14h11',ruler:'M2 8h20v8H2zM6 8v3M10 8v4M14 8v3M18 8v4',search:'M10.500 4a6.500 6.500 0 100 13 6.500 6.500 0 000-13zM15.500 15.500L20 20',
+ laser:'M4 20L13 11M16 4v3M20 8h-3M19 5l-2 2',clip:'M6 2v16h16M2 6h16v16',seltext:'M8 4h2a2 2 0 012 2 2 2 0 012-2h2M8 20h2a2 2 0 002-2 2 2 0 002 2h2M12 6v12M10 12h4',focus:'M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5',margins:'M3 3h18v18H3zM8 3v18M16 3v18',pages:'M8 3h11v14H8zM5 7v14h11',ruler:'M2 8h20v8H2zM6 8v3M10 8v4M14 8v3M18 8v4',listen:'M4 9.500v5h3.500L12 18V6L7.500 9.500zM15.500 9a4.200 4.200 0 010 6M18 6.500a8 8 0 010 11',search:'M10.500 4a6.500 6.500 0 100 13 6.500 6.500 0 000-13zM15.500 15.500L20 20',
  more:'M5 12h.01M12 12h.01M19 12h.01',finger:'M9 11V5a1.500 1.500 0 013 0v5l5 1.200a2 2 0 011.500 2.200L18 19a2 2 0 01-2 2h-4.500a3 3 0 01-2.400-1.200L5 14.500a1.400 1.400 0 012.200-1.700L9 14.500'};
 const ico=n=>'<svg viewBox="0 0 24 24"><path d="'+ICON[n]+'"/></svg>';
 
@@ -723,11 +723,12 @@ function updateBar(){if(!nb)return;const n=nb.pages.indexOf(cur)+1;
   tbtn('focus','focus','Full screen with a small toolbar')+tbtn('more','more','Page and paper options');
  $('#nbTitle').textContent=nb.title;setStatus(dirty.size||libDirty||flushing?'saving':'saved');
  $('#editor').classList.toggle('finger',T.finger);$('#editor').classList.toggle('lockz',!!T.zlock);$('#editor').classList.toggle('zoomed',T.zoom>1.01);$('#editor').classList.toggle('seltext',T.tool==='seltext');syncText();
- const mini=$('#mini'),mc=T.mini;mini.hidden=!focusOn;mini.className=mc.pos;$('#editor').classList.toggle('minitop',focusOn&&(mc.pos==='tr'||mc.pos==='tl'));
- if(focusOn)mini.innerHTML=MINI.filter(x=>mc.tools.includes(x[0])).map(x=>x[0]==='undo'||x[0]==='redo'?tbtn(x[0],x[0],x[1],false,!(x[0]==='undo'?undo:redo).length):x[0]==='margins'||x[0]==='pages'||x[0]==='search'?tbtn(x[0],x[0],x[1]):x[0]==='ruler'?tbtn('ruler','ruler',x[1],R.on):tbtn('tool:'+x[0],x[0],x[1],T.tool===x[0])).join('')+
+ const mini=$('#mini'),mc=T.mini;if(!mc.lis){mc.lis=1;if(!mc.tools.includes('listen'))mc.tools.push('listen');savePrefs();}   // show the new Listen button once; she can untick it after
+ mini.hidden=!focusOn;mini.className=mc.pos;$('#editor').classList.toggle('minitop',focusOn&&(mc.pos==='tr'||mc.pos==='tl'));
+ if(focusOn)mini.innerHTML=MINI.filter(x=>mc.tools.includes(x[0])).map(x=>x[0]==='undo'||x[0]==='redo'?tbtn(x[0],x[0],x[1],false,!(x[0]==='undo'?undo:redo).length):x[0]==='margins'||x[0]==='pages'||x[0]==='search'?tbtn(x[0],x[0],x[1]):x[0]==='ruler'?tbtn('ruler','ruler',x[1],R.on):x[0]==='listen'?tbtn('listen','listen',RD.on?'Stop listening':x[1],RD.on):tbtn('tool:'+x[0],x[0],x[1],T.tool===x[0])).join('')+
   (mc.colors?PEN_COLORS.slice(0,5).map(c=>'<button class="sw'+(c===(T.tool==='hl'?T.hl.c:T.pen.c)?' on':'')+'" style="background:'+c+'" data-mc="'+c+'" aria-label="Color '+c+'"></button>').join(''):'')+
   '<span class="msep"></span>'+tbtn('minicfg','more','Choose what this toolbar shows')+tbtn('focus','focus','Leave full screen');}
-const MINI=[['pen','Pen'],['hl','Highlighter'],['er','Eraser'],['lasso','Lasso'],['sh','Shapes'],['tx','Text box'],['tape','Tape'],['laser','Laser pointer'],['clip','Clip to a notebook'],['seltext','Select text'],['undo','Undo'],['redo','Redo'],['ruler','Ruler'],['search','Search'],['margins','Margins'],['pages','Pages']];
+const MINI=[['pen','Pen'],['hl','Highlighter'],['er','Eraser'],['lasso','Lasso'],['sh','Shapes'],['tx','Text box'],['tape','Tape'],['laser','Laser pointer'],['clip','Clip to a notebook'],['seltext','Select text'],['listen','Listen from this page'],['undo','Undo'],['redo','Redo'],['ruler','Ruler'],['search','Search'],['margins','Margins'],['pages','Pages']];
 async function miniConfig(){const mc=T.mini,POS=[['tr','Top right'],['tl','Top left'],['br','Bottom right'],['bl','Bottom left'],['rv','Right side, stacked'],['lv','Left side, stacked']];
  const r=await ask('<h2>Full-screen toolbar</h2><p>Pick what the small toolbar shows and where it sits.</p><div class="pick two">'+MINI.map(x=>'<label><input type="checkbox" name="t_'+x[0]+'"'+(mc.tools.includes(x[0])?' checked':'')+'><span>'+x[1]+'</span></label>').join('')+
   '<label><input type="checkbox" name="colors"'+(mc.colors?' checked':'')+'><span>Five pen colors</span></label></div><label>Where it sits</label><div class="pick two">'+POS.map(x=>'<label><input type="radio" name="pos" value="'+x[0]+'"'+(mc.pos===x[0]?' checked':'')+'><span>'+x[1]+'</span></label>').join('')+
@@ -768,6 +769,7 @@ const barClick=e=>{const b=e.target.closest('[data-b]');if(!b)return;const a=b.d
  else if(a==='pages')pagesPop(b);
  else if(a==='ruler')toggleRuler();
  else if(a==='search')searchPop(b);
+ else if(a==='listen'){if(RD.on)stopRead();else speakPage();}
  else if(a==='more')morePop(b);
  else if(a==='focus')setFocus(!focusOn);
  else if(a==='sync')syncTap();
@@ -1005,7 +1007,7 @@ const RD={on:false,paused:false,run:0,q:[],i:0,next:0,done:false,loading:false,b
 let ttsW=null,actx=null;const RTX=new Map();
 const rdRate=()=>+((T.rd&&T.rd.r)||1)||1,rdNat=()=>!sysOnly,rdEng=()=>'st';let sysOnly=false;   // sysOnly: the natural voice failed or was declined, so this visit uses the device voice
 const VOICES=[['F1','Woman 1'],['F2','Woman 2'],['F3','Woman 3'],['F4','Woman 4'],['F5','Woman 5'],['M1','Man 1'],['M2','Man 2'],['M3','Man 3'],['M4','Man 4'],['M5','Man 5']],rdStyle=()=>(T.rd&&VOICES.some(v=>v[0]===T.rd.s)&&T.rd.s)||'F1';
-function readUI(){playerUI();if(nb&&T.tool==='seltext')updateOpts();}
+function readUI(){playerUI();if(nb&&T.tool==='seltext')updateOpts();if(nb&&focusOn)updateBar();}
 function splitRead(text){const bits=text.match(/[^.!?]+[.!?]*\s*/g)||[text],parts=[];for(const b of bits){if(parts.length&&(parts[parts.length-1]+b).length<220)parts[parts.length-1]+=b;else parts.push(b);}return parts.map(x=>x.trim()).filter(Boolean);}
 // the words of one page as one string, plus where each piece of the PDF's text sits in it (same order as the spans of the text layer)
 async function readData(pg){const typed=(pg.items||[]).filter(i=>i.t==='tx'&&!i.from&&i.text).map(i=>String(i.text).replace(/\s+/g,' ').trim()).filter(Boolean).join('. ');let d={str:'',its:[]};
@@ -1153,7 +1155,7 @@ async function refreshOpen(ids){if(!nb)return;const key=i=>JSON.stringify(i);
  updateBar();}
 
 /* ---------- Google: lock screen + Drive sync ---------- */
-const APPV=32,CFG=window.QUIRE||{},GSI='https://accounts.google.com/gsi/client';
+const APPV=33,CFG=window.QUIRE||{},GSI='https://accounts.google.com/gsi/client';
 const unlocked=()=>{try{return localStorage.getItem('quire-unlocked')==='1';}catch(e){return false;}};
 function mergeLib(remote){const del=Object.assign({},remote.deleted,lib.deleted),by=new Map();
  for(const b of lib.notebooks)by.set(b.id,b);
