@@ -1155,7 +1155,7 @@ async function refreshOpen(ids){if(!nb)return;const key=i=>JSON.stringify(i);
  updateBar();}
 
 /* ---------- Google: lock screen + Drive sync ---------- */
-const APPV=33,CFG=window.QUIRE||{},GSI='https://accounts.google.com/gsi/client';
+const APPV=34,CFG=window.QUIRE||{},GSI='https://accounts.google.com/gsi/client';
 const unlocked=()=>{try{return localStorage.getItem('quire-unlocked')==='1';}catch(e){return false;}};
 function mergeLib(remote){const del=Object.assign({},remote.deleted,lib.deleted),by=new Map();
  for(const b of lib.notebooks)by.set(b.id,b);
@@ -1220,6 +1220,23 @@ const Sync={token:null,exp:0,meta:null,q:null,busy:false,err:'',stale:false,
  async uploadBin(name,obj,id){if(!id){const c=await(await this.api('drive/v3/files?fields=id',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name,parents:[this.meta.folder],description:obj.name||''})})).json();id=c.id;}
   const r=await this.api('upload/drive/v3/files/'+id+'?uploadType=media&fields=id,modifiedTime',{method:'PATCH',headers:{'Content-Type':'application/pdf'},body:new Blob([obj.buf],{type:'application/pdf'})});if(!r.ok)throw new Error('drive 404');return r.json();},
  saveMeta(){return Store._set('~sync',this.meta).then(()=>Store._set('~syncq',{k:[...this.q]})).catch(()=>{});},
+ // The share drop box. Quire keeps a Drive folder "Quire Drop" of empty slot files it made itself. Her private script (run by the iPad Shortcut) can only
+ // fill a slot with a PDF. Quire reads the slot through her own Google sign-in, imports it, then deletes the slot for good and makes a fresh empty one.
+ async drops(){if(nb||!M.hidden||!this.valid()||this.dropBusy)return;this.dropBusy=true;let got=0;
+  try{const m=this.meta,J={'Content-Type':'application/json'};
+   if(m.dropf){const r=await this.api('drive/v3/files/'+m.dropf+'?fields=id,trashed');if(!r.ok||(await r.json()).trashed)m.dropf='';}
+   if(!m.dropf){const q=encodeURIComponent("name='Quire Drop' and mimeType='application/vnd.google-apps.folder' and trashed=false"),j=await(await this.api('drive/v3/files?q='+q+'&fields=files(id)')).json();
+    m.dropf=j.files&&j.files.length?j.files[0].id:(await(await this.api('drive/v3/files?fields=id',{method:'POST',headers:J,body:JSON.stringify({name:'Quire Drop',mimeType:'application/vnd.google-apps.folder'})})).json()).id;await this.saveMeta();}
+   const q=encodeURIComponent("'"+m.dropf+"' in parents and trashed=false"),fs=(await(await this.api('drive/v3/files?q='+q+'&pageSize=200&fields=files(id,name,description,modifiedTime)')).json()).files||[];
+   const full=fs.filter(f=>/\.pdf$/.test(f.name)||(/\.taking$/.test(f.name)&&Date.now()-Date.parse(f.modifiedTime)>6e5));let n=fs.length;
+   for(const f of full){if(nb||!M.hidden)break;
+    await this.api('drive/v3/files/'+f.id+'?fields=id',{method:'PATCH',headers:J,body:JSON.stringify({name:f.name.replace(/\.[a-z]+$/,'')+'.taking'})});
+    const d=await this.download(f.id,true);
+    if(d.buf.byteLength>4){const title=String(f.description||'Shared').replace(/[\\/:*?"<>|]+/g,' ').trim().slice(0,80)||'Shared';await importPdf(new File([d.buf],title+'.pdf',{type:'application/pdf'}),true);got++;}
+    await this.api('drive/v3/files/'+f.id,{method:'DELETE'});n--;}
+   for(;n<12;n++)await this.api('drive/v3/files?fields=id',{method:'POST',headers:J,body:JSON.stringify({name:'slot-'+uid()+'.empty',parents:[m.dropf]})});
+  }catch(e){}
+  this.dropBusy=false;if(got)toast(got===1?'Added what you shared.':'Added '+got+' things you shared.',4000);},
  async pool(items,n,fn){let i=0;const tot=items.length;this.pn=0;this.pt=tot;this.prog=tot?'0 of '+tot:'';this.paint();
   const w=async()=>{while(i<items.length){const it=items[i++];await fn(it);this.pn++;this.prog=this.pn+' of '+tot;this.paint();if(this.pn%12===0)await this.saveMeta();}};
   await Promise.all(Array.from({length:Math.min(n,tot)},w));this.prog='';this.pt=0;},
@@ -1258,7 +1275,7 @@ const Sync={token:null,exp:0,meta:null,q:null,busy:false,err:'',stale:false,
   }catch(e){this.err=e.message||'failed';if(e.message==='auth')this.err='';}
   await this.saveMeta();this.busy=false;this.stage='';this.prog='';this.pt=0;if(!this.err)this.last=Date.now();
   try{if(pulled){for(const[k,im]of IMG)if(!im.ok)IMG.delete(k);for(const[k,z]of RAST)if(!z.c)RAST.delete(k);renderAllSoon();}if(nb)await refreshOpen(seen);else if(pulled||libIn)renderLib();}catch(e){}
-  this.paint();}};
+  this.paint();if(!this.err)this.drops();}};
 function lock(denied){return new Promise(()=>{M.innerHTML='<div class="card"><h2>Quire</h2><p id="lockMsg"></p><div class="acts"><button class="btn pri" id="lockBtn">Sign in with Google</button></div></div>';M.hidden=false;M.onclick=null;
  const msg=$('#lockMsg');msg.textContent=denied?'That Google account cannot open Quire. Try a different one.':'Sign in with your Google account to open your notebooks. You do this once on each device.';
  $('#lockBtn').onclick=async()=>{if(!navigator.onLine){msg.textContent='Connect to the internet once to sign in.';return;}
