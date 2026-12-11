@@ -173,7 +173,7 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid 
 .sres{margin-top:8px}.sres button{display:block;width:100%;text-align:left;white-space:normal;font-size:13px;line-height:1.4;padding:8px 6px;border-radius:7px}.sres mark{background:#ffd95a;color:#000;border-radius:2px}.sres p{margin:6px 4px}
 .textLayer span.hit{background:#ff8a00}
 ::highlight(qhit){background-color:#ff8a00}
-::highlight(qread){background-color:#2f7bff}.textLayer span.rd{background:#2f7bff}
+.rdl{position:absolute;inset:0;z-index:2;pointer-events:none}.rdl i{position:absolute;background:#2f7bff;opacity:.28;border-radius:2px}
 #editor:not(.seltext) .textLayer{pointer-events:none}
 #here{position:fixed;z-index:26;background:var(--ink);color:var(--chrome);border-radius:20px;padding:10px 16px;font-size:14px;font-weight:600;box-shadow:var(--shadow);white-space:nowrap}
 #player{position:fixed;z-index:30;left:50%;transform:translateX(-50%);bottom:calc(16px + env(safe-area-inset-bottom,0px));display:flex;align-items:center;gap:2px;background:var(--chrome);border:1px solid var(--line);border-radius:26px;padding:5px 8px;box-shadow:var(--shadow)}
@@ -1114,9 +1114,13 @@ function rdRange(u){if(!u||u.a<0)return null;const v=views.get(u.pid),pg=pages.g
  let ka=-1,kb=-1;for(let k=0;k<its.length;k++){const t=its[k];if(!t.n)continue;if(ka<0&&t.s+t.n>u.a)ka=k;if(t.s<u.b)kb=k;else break;}
  if(ka<0||kb<ka)return null;const na=sp[ka].firstChild,nz=sp[kb].firstChild;if(!na||!nz||na.nodeType!==3||nz.nodeType!==3)return null;
  const r=document.createRange();try{r.setStart(na,clamp(u.a-its[ka].s,0,na.length));r.setEnd(nz,clamp(u.b-its[kb].s,0,nz.length));}catch(e){return null;}return{r,sp,ka,kb};}
-function markRead(u){const H=window.CSS&&CSS.highlights&&window.Highlight,g=rdRange(u);
- if(H){if(g)CSS.highlights.set('qread',new Highlight(g.r));else CSS.highlights.delete('qread');}
- else{document.querySelectorAll('.textLayer span.rd').forEach(x=>x.classList.remove('rd'));if(g)for(let k=g.ka;k<=g.kb;k++)g.sp[k].classList.add('rd');}
+// the blue mark is our own boxes laid over the page (Safari left old marks painted when the browser's own highlight was used)
+function markRead(u){const g=rdRange(u);document.querySelectorAll('.rdl').forEach(x=>x.remove());try{window.CSS&&CSS.highlights&&CSS.highlights.delete('qread');}catch(e){}
+ const v=g&&views.get(u.pid),pb=v&&v.el.getBoundingClientRect();
+ if(pb&&pb.width&&pb.height){const L=document.createElement('div'),got=[];L.className='rdl';
+  for(const r of g.r.getClientRects()){if(r.width<1||r.height<1)continue;const cx=r.left+r.width/2,cy=r.top+r.height/2;if(got.some(a=>cx>=a.left&&cx<=a.right&&cy>=a.top&&cy<=a.bottom))continue;got.push(r);
+   const d=document.createElement('i');d.style.cssText='left:'+((r.left-pb.left)/pb.width*100)+'%;top:'+((r.top-pb.top)/pb.height*100)+'%;width:'+(r.width/pb.width*100)+'%;height:'+(r.height/pb.height*100)+'%';L.appendChild(d);}
+  v.el.appendChild(L);}
  return g;}
 function showRead(u){const g=markRead(u);if(Date.now()-RD.userT<5000)return;const s=stage.getBoundingClientRect();
  if(g){const b=g.r.getBoundingClientRect();if(b.height&&(b.top<s.top+50||b.bottom>s.bottom-120))stage.scrollTop+=b.top-(s.top+s.height*.3);}
@@ -1172,7 +1176,7 @@ async function refreshOpen(ids){if(!nb)return;const key=i=>JSON.stringify(i);
  updateBar();}
 
 /* ---------- Google: lock screen + Drive sync ---------- */
-const APPV=38,CFG=window.QUIRE||{},GSI='https://accounts.google.com/gsi/client';
+const APPV=39,CFG=window.QUIRE||{},GSI='https://accounts.google.com/gsi/client';
 const unlocked=()=>{try{return localStorage.getItem('quire-unlocked')==='1';}catch(e){return false;}};
 function mergeLib(remote){const del=Object.assign({},remote.deleted,lib.deleted),by=new Map();
  for(const b of lib.notebooks)by.set(b.id,b);
