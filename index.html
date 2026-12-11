@@ -1155,7 +1155,7 @@ async function refreshOpen(ids){if(!nb)return;const key=i=>JSON.stringify(i);
  updateBar();}
 
 /* ---------- Google: lock screen + Drive sync ---------- */
-const APPV=34,CFG=window.QUIRE||{},GSI='https://accounts.google.com/gsi/client';
+const APPV=35,CFG=window.QUIRE||{},GSI='https://accounts.google.com/gsi/client';
 const unlocked=()=>{try{return localStorage.getItem('quire-unlocked')==='1';}catch(e){return false;}};
 function mergeLib(remote){const del=Object.assign({},remote.deleted,lib.deleted),by=new Map();
  for(const b of lib.notebooks)by.set(b.id,b);
@@ -1228,12 +1228,18 @@ const Sync={token:null,exp:0,meta:null,q:null,busy:false,err:'',stale:false,
    if(!m.dropf){const q=encodeURIComponent("name='Quire Drop' and mimeType='application/vnd.google-apps.folder' and trashed=false"),j=await(await this.api('drive/v3/files?q='+q+'&fields=files(id)')).json();
     m.dropf=j.files&&j.files.length?j.files[0].id:(await(await this.api('drive/v3/files?fields=id',{method:'POST',headers:J,body:JSON.stringify({name:'Quire Drop',mimeType:'application/vnd.google-apps.folder'})})).json()).id;await this.saveMeta();}
    const q=encodeURIComponent("'"+m.dropf+"' in parents and trashed=false"),fs=(await(await this.api('drive/v3/files?q='+q+'&pageSize=200&fields=files(id,name,description,modifiedTime)')).json()).files||[];
-   const full=fs.filter(f=>/\.pdf$/.test(f.name)||(/\.taking$/.test(f.name)&&Date.now()-Date.parse(f.modifiedTime)>6e5));let n=fs.length;
+   const done=m.dropDone||(m.dropDone=['1GMD2_Ukl2DILcTudmAlAr8mreIS9ImAv']);
+   const full=fs.filter(f=>done.includes(f.id)||/\.pdf$/.test(f.name)||(/\.taking$/.test(f.name)&&Date.now()-Date.parse(f.modifiedTime)>6e5));let n=fs.filter(f=>!/\.done$/.test(f.name)).length;
+   const rid=async f=>{let r=await this.api('drive/v3/files/'+f.id,{method:'DELETE'});if(r.ok||r.status===404)return true;
+    r=await this.api('drive/v3/files/'+f.id+'?fields=id',{method:'PATCH',headers:J,body:JSON.stringify({trashed:true})});if(r.ok)return true;
+    r=await this.api('drive/v3/files/'+f.id+'?fields=id',{method:'PATCH',headers:J,body:JSON.stringify({name:f.name.replace(/\.[a-z]+$/,'')+'.done'})});return r.ok;};
    for(const f of full){if(nb||!M.hidden)break;
+    if(done.includes(f.id)){if(!/\.done$/.test(f.name)&&await rid(f))n--;continue;}
     await this.api('drive/v3/files/'+f.id+'?fields=id',{method:'PATCH',headers:J,body:JSON.stringify({name:f.name.replace(/\.[a-z]+$/,'')+'.taking'})});
     const d=await this.download(f.id,true);
     if(d.buf.byteLength>4){const title=String(f.description||'Shared').replace(/[\\/:*?"<>|]+/g,' ').trim().slice(0,80)||'Shared';await importPdf(new File([d.buf],title+'.pdf',{type:'application/pdf'}),true);got++;}
-    await this.api('drive/v3/files/'+f.id,{method:'DELETE'});n--;}
+    done.push(f.id);if(done.length>60)done.splice(0,done.length-60);await this.saveMeta();
+    if(await rid(f))n--;}
    for(;n<12;n++)await this.api('drive/v3/files?fields=id',{method:'POST',headers:J,body:JSON.stringify({name:'slot-'+uid()+'.empty',parents:[m.dropf]})});
   }catch(e){}
   this.dropBusy=false;if(got)toast(got===1?'Added what you shared.':'Added '+got+' things you shared.',4000);},
