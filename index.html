@@ -1056,11 +1056,12 @@ function rdHalt(){RD.tok++;try{window.speechSynthesis&&speechSynthesis.cancel();
 function stopRead(){const was=RD.on;rdHalt();RD.run++;RD.on=false;RD.paused=false;RD.wait=false;RD.q=[];RD.i=0;RD.bufs.clear();RD.asked.clear();RD.done=false;RD.loading=false;
  if(ttsW)ttsW.postMessage({type:'clear'});try{if(actx&&actx.state==='suspended')actx.resume();}catch(e){}
  if(was){markRead(null);syncText();readUI();}}
-function rdAudio(){const AC=window.AudioContext||window.webkitAudioContext;if(!AC||!window.Worker)return false;try{actx=actx||new AC();actx.resume();try{if(navigator.audioSession)navigator.audioSession.type='playback';}catch(e){}return true;}catch(e){return false;}}
+function rdAudio(fresh){const AC=window.AudioContext||window.webkitAudioContext;if(!AC||!window.Worker)return false;try{if(fresh&&actx){try{actx.close();}catch(e){}actx=null;}   // a sound channel kept from earlier can turn crackly on iPad, so each new Listen opens a new one
+  if(!actx){try{actx=new AC({latencyHint:'playback'});}catch(e){actx=new AC();}}actx.resume();try{if(navigator.audioSession)navigator.audioSession.type='playback';}catch(e){}return true;}catch(e){return false;}}
 function useSys(){sysOnly=true;}
 // start reading at the sentence that holds place `off` on page `pid`, then carry on to the end of the notebook
-async function listenFrom(pid,off){if(!nb)return;stopRead();sysOnly=false;
- if(rdNat()&&!rdAudio())useSys();   // sound has to be unlocked inside the tap, before any waiting
+async function listenFrom(pid,off){if(!nb)return;const was=RD.on;stopRead();sysOnly=false;
+ if(rdNat()&&!rdAudio(!was))useSys();   // sound has to be unlocked inside the tap, before any waiting
  if(!rdNat()){if(!('speechSynthesis'in window)){toast('This browser cannot read aloud.',4000);return;}try{speechSynthesis.speak(new SpeechSynthesisUtterance(' '));}catch(e){}}
  const kk=rdEng()==='kk',key=kk?'quire-natvoice':'quire-fastvoice',mb=kk?'90':'260';let ok=false;try{ok=localStorage.getItem(key)==='1';}catch(e){}
  if(rdNat()&&!ok){const r=await ask('<h2>Get the natural voice?</h2><p>It is a one-time download of about '+mb+' MB, kept on this device. Best done on Wi-Fi. After that your words are turned into speech on the device itself and are not sent anywhere.</p><div class="acts"><button class="btn" data-m="no">Use the device voice</button><button class="btn pri" data-m="ok">Download</button></div>');
@@ -1171,7 +1172,7 @@ async function refreshOpen(ids){if(!nb)return;const key=i=>JSON.stringify(i);
  updateBar();}
 
 /* ---------- Google: lock screen + Drive sync ---------- */
-const APPV=37,CFG=window.QUIRE||{},GSI='https://accounts.google.com/gsi/client';
+const APPV=38,CFG=window.QUIRE||{},GSI='https://accounts.google.com/gsi/client';
 const unlocked=()=>{try{return localStorage.getItem('quire-unlocked')==='1';}catch(e){return false;}};
 function mergeLib(remote){const del=Object.assign({},remote.deleted,lib.deleted),by=new Map();
  for(const b of lib.notebooks)by.set(b.id,b);
