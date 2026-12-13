@@ -169,7 +169,7 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid 
 .textLayer span.markedContent{top:0;height:0}
 .textLayer ::selection{background:#1b62ff}
 .textLayer .endOfContent{display:block;position:absolute;inset:100% 0 0;z-index:-1;cursor:default;-webkit-user-select:none;user-select:none}
-#libFind{max-width:1100px;margin:0 auto 20px}#libQ{width:340px;max-width:100%;box-sizing:border-box;padding:9px 11px;font-size:16px;border:1px solid var(--line);border-radius:9px;background:var(--paper,#fff);color:inherit} #sq{width:320px;max-width:100%;box-sizing:border-box;padding:9px 11px;font-size:16px;border:1px solid var(--line);border-radius:9px;background:var(--paper,#fff);color:inherit}
+#trashRow{max-width:1100px;margin:34px auto 0}#trashRow .btn{font-size:13px;color:var(--muted)} #libFind{max-width:1100px;margin:0 auto 20px}#libQ{width:340px;max-width:100%;box-sizing:border-box;padding:9px 11px;font-size:16px;border:1px solid var(--line);border-radius:9px;background:var(--paper,#fff);color:inherit} #sq{width:320px;max-width:100%;box-sizing:border-box;padding:9px 11px;font-size:16px;border:1px solid var(--line);border-radius:9px;background:var(--paper,#fff);color:inherit}
 .sres{margin-top:8px}.sres button{display:block;width:100%;text-align:left;white-space:normal;font-size:13px;line-height:1.4;padding:8px 6px;border-radius:7px}.sres mark{background:#ffd95a;color:#000;border-radius:2px}.sres p{margin:6px 4px}
 .textLayer span.hit{background:#ff8a00}
 ::highlight(qhit){background-color:#ff8a00}
@@ -216,6 +216,7 @@ body.playing #toast{bottom:calc(84px + env(safe-area-inset-bottom,0px))}
     <div id="libFind"><input type="search" id="libQ" placeholder="Find a notebook by name" autocomplete="off" autocapitalize="off" aria-label="Find a notebook by name"></div>
     <div id="crumb" hidden></div>
     <div class="shelf" id="shelf"></div>
+    <p id="trashRow" hidden><button class="btn" id="bTrash"></button></p>
     <div class="empty" id="empty" hidden><b>No notebooks yet</b>Start a notebook, or bring in a PDF to write on. The Margins button at the top adds writing room to every page.</div>
   </section>
 
@@ -845,18 +846,20 @@ $('#bImport').addEventListener('click',()=>$('#fPdf').click());
 /* ---------- library ---------- */
 let curFolder='';
 function renderLib(){const sh=$('#shelf');sh.textContent='';lib.folders=lib.folders||[];
- const here=curFolder&&lib.folders.find(f=>f.id===curFolder);if(!here)curFolder='';const fq=($('#libQ').value||'').trim().toLowerCase(),fname=id=>{const f=lib.folders.find(f=>f.id===id);return f?f.name:'';};
- const cr=$('#crumb');cr.hidden=!here;if(here){cr.innerHTML='<button class="btn" id="crumbBack">‹ All notebooks</button><b></b>';cr.querySelector('b').textContent=here.name;}
- $('#bFolder').hidden=!!here;const known=new Set(lib.folders.map(f=>f.id));let shown=0;
- if(!here)for(const f of lib.folders){if(fq&&!f.name.toLowerCase().includes(fq))continue;const n=lib.notebooks.filter(b=>b.folder===f.id).length,el=document.createElement('div');el.className='nb';shown++;
+ const DAY=864e5,inTrash=curFolder==='~trash';for(const b of lib.notebooks.filter(b=>b.trashed))if(Date.now()-b.trashed>30*DAY)purgeNb(b);
+ const here=!inTrash&&curFolder&&lib.folders.find(f=>f.id===curFolder);if(!here&&!inTrash)curFolder='';const fq=($('#libQ').value||'').trim().toLowerCase(),fname=id=>{const f=lib.folders.find(f=>f.id===id);return f?f.name:'';};
+ const cr=$('#crumb');cr.hidden=!here&&!inTrash;if(here||inTrash){cr.innerHTML='<button class="btn" id="crumbBack">‹ All notebooks</button><b></b>';cr.querySelector('b').textContent=inTrash?'Recently deleted':here.name;}
+ $('#libFind').hidden=inTrash;const tr=$('#trashRow'),tn=lib.notebooks.filter(b=>b.trashed).length;tr.hidden=inTrash||!tn;$('#bTrash').textContent='Recently deleted ('+tn+')';
+ $('#bFolder').hidden=!!here||inTrash;const known=new Set(lib.folders.map(f=>f.id));let shown=0;
+ if(!here&&!inTrash)for(const f of lib.folders){if(fq&&!f.name.toLowerCase().includes(fq))continue;const n=lib.notebooks.filter(b=>b.folder===f.id&&!b.trashed).length,el=document.createElement('div');el.className='nb';shown++;
   el.innerHTML='<button class="cover folder" data-folder="'+f.id+'"><span></span></button><div class="nbmeta"><span>'+n+(n===1?' notebook':' notebooks')+'</span><button data-fmenu="'+f.id+'" aria-label="Rename or remove this folder">⋯</button></div>';
   el.querySelector('span').textContent=f.name;if(f.color){const c=el.querySelector('.cover');c.classList.add('tint');c.style.setProperty('--fc',f.color);}sh.appendChild(el);}
- for(const b of lib.notebooks){const inF=b.folder&&known.has(b.folder)?b.folder:'';if(fq?!(b.title||'').toLowerCase().includes(fq):inF!==curFolder)continue;shown++;const el=document.createElement('div');el.className='nb';
+ for(const b of lib.notebooks){const inF=b.folder&&known.has(b.folder)?b.folder:'';if(inTrash?!b.trashed:(b.trashed||(fq?!(b.title||'').toLowerCase().includes(fq):inF!==curFolder)))continue;shown++;const el=document.createElement('div');el.className='nb';
   el.innerHTML='<button class="cover" data-open="'+b.id+'" style="background:'+esc(b.cover)+'"><span></span></button><div class="nbt"></div><div class="nbmeta"><span>'+b.pages.length+(b.pages.length===1?' page':' pages')+'</span><button data-menu="'+b.id+'" aria-label="Rename, move or delete this notebook">⋯</button></div>';
-  el.querySelector('.cover span').textContent=b.title;el.querySelector('.nbt').textContent=b.title;if(fq&&inF&&inF!==curFolder)el.querySelector('.nbmeta span').textContent+=' · in '+fname(inF);sh.appendChild(el);
+  el.querySelector('.cover span').textContent=b.title;el.querySelector('.nbt').textContent=b.title;if(inTrash)el.querySelector('.nbmeta span').textContent+=' · deleted '+new Date(b.trashed).toLocaleDateString('en-US',{month:'short',day:'numeric'})+' · '+Math.max(1,Math.ceil(30-(Date.now()-b.trashed)/DAY))+' days left';else if(fq&&inF&&inF!==curFolder)el.querySelector('.nbmeta span').textContent+=' · in '+fname(inF);sh.appendChild(el);
   const show=d=>{if(!d||!el.isConnected)return;const c=el.querySelector('.cover'),im=new Image();im.alt='';im.onload=()=>{if(im.naturalWidth>im.naturalHeight)im.classList.add('land');};im.src=d;c.appendChild(im);el.classList.add('pic');};
   coverQ=coverQ.then(()=>Store.get('c'+b.id)).then(r=>r.exists&&r.data.v===2?r.data.d:makeCover(b)).then(show).catch(()=>{});}
- const em=$('#empty');em.hidden=shown>0;em.innerHTML=fq?'<b>Nothing by that name</b>This looks at notebook and folder names. To find a word inside a notebook, open it and tap the magnifier.':here?'<b>This folder is empty</b>Make a notebook here, import a PDF here, or go back and drag one onto this folder.':'<b>No notebooks yet</b>Start a notebook, or bring in a PDF to write on. The Margins button at the top adds writing room to every page.';
+ const em=$('#empty');em.hidden=shown>0;em.innerHTML=inTrash?'<b>Nothing here</b>Deleted notebooks wait here for 30 days. You can bring one back until then.':fq?'<b>Nothing by that name</b>This looks at notebook and folder names. To find a word inside a notebook, open it and tap the magnifier.':here?'<b>This folder is empty</b>Make a notebook here, import a PDF here, or go back and drag one onto this folder.':'<b>No notebooks yet</b>Start a notebook, or bring in a PDF to write on. The Margins button at the top adds writing room to every page.';
  $('#libStatus').textContent=Store.mode==='cloud'?'Saved to your Claude account. Opens on any device you sign in on.':'Saved on this device. Works with no internet. '+Sync.line()+' · version '+APPV;}
 function touchLib(){libDirty=true;queueSave(100);renderLib();}
 {let t=0;$('#libQ').addEventListener('input',()=>{clearTimeout(t);t=setTimeout(renderLib,150);});}
@@ -874,13 +877,13 @@ function dgStart(){if(!dg||dg.on)return;dg.on=true;const r=dg.el.getBoundingClie
 function dgMove(x,y){dg.g.style.transform='translate('+(x-dg.ox)+'px,'+(y-dg.oy)+'px)';const t=document.elementFromPoint(x,y),tg=t&&(t.closest('[data-folder]')||t.closest('#crumbBack'))||null;if(dg.tg!==tg){if(dg.tg)dg.tg.classList.remove('drop');if(tg)tg.classList.add('drop');dg.tg=tg;}}
 function dgStop(drop){if(!dg)return;clearTimeout(dg.t);const d=dg;dg=null;if(!d.on)return;dgEnd=Date.now();d.g.remove();d.el.classList.remove('lifting');if(d.tg)d.tg.classList.remove('drop');
  if(drop&&d.tg){const b=lib.notebooks.find(x=>x.id===d.id);if(!b)return;const to=d.tg.dataset.folder||'',f=lib.folders.find(x=>x.id===to);if((b.folder||'')===to)return;b.folder=to;b.updated=Date.now();touchLib();toast(f?'Moved to '+f.name+'.':'Moved back to all notebooks.');}}
-$('#shelf').addEventListener('pointerdown',e=>{const c=e.target.closest('.cover[data-open]');if(!c||e.button>0||!(lib.folders&&lib.folders.length))return;dg={id:c.dataset.open,el:c.closest('.nb'),x:e.clientX,y:e.clientY,pid:e.pointerId,mouse:e.pointerType==='mouse',t:0,on:false,tg:null};if(!dg.mouse)dg.t=setTimeout(dgStart,350);});
+$('#shelf').addEventListener('pointerdown',e=>{const c=e.target.closest('.cover[data-open]');if(!c||curFolder==='~trash'||e.button>0||!(lib.folders&&lib.folders.length))return;dg={id:c.dataset.open,el:c.closest('.nb'),x:e.clientX,y:e.clientY,pid:e.pointerId,mouse:e.pointerType==='mouse',t:0,on:false,tg:null};if(!dg.mouse)dg.t=setTimeout(dgStart,350);});
 window.addEventListener('pointermove',e=>{if(!dg||e.pointerId!==dg.pid)return;if(!dg.on){const far=Math.hypot(e.clientX-dg.x,e.clientY-dg.y)>8;if(!far)return;if(dg.mouse)dgStart();else{clearTimeout(dg.t);dg=null;return;}}dgMove(e.clientX,e.clientY);});
 window.addEventListener('pointerup',e=>{if(dg&&e.pointerId===dg.pid)dgStop(true);});
 window.addEventListener('pointercancel',e=>{if(dg&&e.pointerId===dg.pid)dgStop(false);});
 document.addEventListener('touchmove',e=>{if(dg&&dg.on)e.preventDefault();},{passive:false});
 document.addEventListener('contextmenu',e=>{if(dg)e.preventDefault();});
-$('#shelf').addEventListener('click',e=>{if(Date.now()-dgEnd<500)return;const o=e.target.closest('[data-open]');if(o){openNotebook(o.dataset.open);return;}
+$('#shelf').addEventListener('click',e=>{if(Date.now()-dgEnd<500)return;const o=e.target.closest('[data-open]');if(o){if(curFolder==='~trash'){const mb=o.closest('.nb').querySelector('[data-menu]');if(mb)mb.click();return;}openNotebook(o.dataset.open);return;}
  const fo=e.target.closest('[data-folder]');if(fo){curFolder=fo.dataset.folder;renderLib();return;}
  const fm=e.target.closest('[data-fmenu]');if(fm){const f=lib.folders.find(x=>x.id===fm.dataset.fmenu);
   openPop(fm,'<div class="menu"><p class="lbl" style="margin:8px 10px 0">Color</p><div class="fsw">'+COVERS.map(c=>'<button data-a="col:'+c+'" aria-label="Folder color" style="background:'+c+'"'+(f.color===c?' class="on"':'')+'></button>').join('')+'<button data-a="col:" aria-label="No color" title="No color" style="background:var(--chrome)"'+(f.color?'':' class="on"')+'></button></div><button data-a="ren">Rename</button><button data-a="del" style="color:var(--danger)">Remove folder</button></div>',async a=>{closePop();
@@ -889,16 +892,23 @@ $('#shelf').addEventListener('click',e=>{if(Date.now()-dgEnd<500)return;const o=
     if(r&&r.name.trim()){f.name=r.name.trim();f.updated=Date.now();touchLib();}}
    else{const ok=await ask('<h2>Remove this folder?</h2><p>The notebooks inside go back to the main shelf. No notebook is deleted.</p><div class="acts"><button class="btn" data-m="no">Keep it</button><button class="btn warn" data-m="ok">Remove folder</button></div>');
     if(!ok)return;for(const b of lib.notebooks)if(b.folder===f.id){b.folder='';b.updated=Date.now();}lib.folders=lib.folders.filter(x=>x!==f);lib.deleted=lib.deleted||{};lib.deleted[f.id]=Date.now();touchLib();}});return;}
- const m=e.target.closest('[data-menu]');if(!m)return;const b=lib.notebooks.find(x=>x.id===m.dataset.menu);
+ const m=e.target.closest('[data-menu]');if(!m)return;const b=lib.notebooks.find(x=>x.id===m.dataset.menu);if(!b)return;
+ if(b.trashed){openPop(m,'<div class="menu"><button data-a="back">Bring back</button><button data-a="gone" style="color:var(--danger)">Delete for good</button></div>',async a=>{closePop();
+   if(a==='back'){delete b.trashed;b.updated=Date.now();libDirty=true;queueSave(100);renderLib();toast('"'+b.title+'" is back on the shelf.',3500);return;}
+   const ok=await ask('<h2>Delete for good?</h2><p></p><div class="acts"><button class="btn" data-m="no">Keep it</button><button class="btn warn" data-m="ok">Delete for good</button></div>'.replace('<p></p>','<p>'+esc(b.title)+' and all '+b.pages.length+' of its pages will be erased from this device and from Drive. This cannot be undone.</p>'));
+   if(ok){await purgeNb(b);renderLib();}});return;}
  openPop(m,'<div class="menu"><button data-a="ren">Rename</button><button data-a="mv">Move to a folder</button><button data-a="del" style="color:var(--danger)">Delete notebook</button></div>',async a=>{closePop();
   if(a==='mv'){moveNotebook(b);return;}
   if(a==='ren'){const r=await ask('<h2>Rename notebook</h2><label for="rn">Title</label><input type="text" id="rn" name="title" value="'+esc(b.title)+'" maxlength="80"><div class="acts"><button class="btn" data-m="no">Cancel</button><button class="btn pri" data-m="ok">Rename</button></div>');
    if(r&&r.title.trim()){b.title=r.title.trim();b.updated=Date.now();libDirty=true;queueSave(100);renderLib();}}
-  else{const ok=await ask('<h2>Delete this notebook?</h2><p></p><div class="acts"><button class="btn" data-m="no">Keep it</button><button class="btn warn" data-m="ok">Delete notebook</button></div>'.replace('<p></p>','<p>'+esc(b.title)+' and all '+b.pages.length+' of its pages will be removed. This cannot be undone.</p>'));
-   if(!ok)return;lib.notebooks=lib.notebooks.filter(x=>x!==b);lib.deleted=lib.deleted||{};lib.deleted[b.id]=Date.now();libDirty=true;queueSave(100);renderLib();
-   Store.del('c'+b.id).catch(()=>{});
-   if(b.pdf)Store.del('f'+b.pdf.f).catch(()=>{});
-   for(const id of b.pages){try{const r=await Store.get('p'+id);if(!r.exists)continue;const n=r.data.n||1;for(let c=0;c<n;c++)await Store.del('p'+id+(c?'_'+c:''));}catch(_){}}}});});
+  else{const ok=await ask('<h2>Delete this notebook?</h2><p></p><div class="acts"><button class="btn" data-m="no">Keep it</button><button class="btn warn" data-m="ok">Delete notebook</button></div>'.replace('<p></p>','<p>'+esc(b.title)+' ('+b.pages.length+(b.pages.length===1?' page':' pages')+') moves to Recently deleted. You can bring it back for 30 days. After that it is erased.</p>'));
+   if(!ok)return;b.trashed=Date.now();b.updated=Date.now();libDirty=true;queueSave(100);renderLib();toast('Moved to Recently deleted.',3500);}});});
+/* erase a notebook for good: this device now, Drive at the next sync */
+async function purgeNb(b){if(!lib.notebooks.includes(b))return;lib.notebooks=lib.notebooks.filter(x=>x!==b);lib.deleted=lib.deleted||{};lib.deleted[b.id]=Date.now();libDirty=true;queueSave(100);
+ Store.del('c'+b.id).catch(()=>{});
+ if(b.pdf)Store.del('f'+b.pdf.f).catch(()=>{});
+ for(const id of b.pages){try{const r=await Store.get('p'+id);if(!r.exists)continue;const n=r.data.n||1;for(let c=0;c<n;c++)await Store.del('p'+id+(c?'_'+c:''));}catch(_){}}}
+$('#bTrash').addEventListener('click',()=>{curFolder='~trash';renderLib();});
 $('#bNew').addEventListener('click',async()=>{
  const r=await ask('<h2>New notebook</h2><label for="nt">Title</label><input type="text" id="nt" name="title" value="Notebook '+(lib.notebooks.length+1)+'" maxlength="80">'+
   '<label>Cover</label><div class="covers">'+COVERS.map((c,i)=>'<label><input type="radio" name="cover" value="'+c+'"'+(i===lib.notebooks.length%COVERS.length?' checked':'')+'><span style="background:'+c+'"></span></label>').join('')+'</div>'+
@@ -949,15 +959,15 @@ async function makeCover(b){try{const id=b.pages[0];if(!id)return null;const pg=
   const x=c.getContext('2d');x.setTransform(k,0,0,k,0,0);x.beginPath();x.rect(0,0,pg.w,pg.h);x.clip();drawPaper(x,Object.assign({},pg,{m:[0,0,0,0]}));drawItems(x,pg,pg.items);
   const d=c.toDataURL('image/jpeg',.8),old=await Store.get('c'+b.id);if(!old.exists||old.data.d!==d)await Store.set('c'+b.id,{d,v:2});return d;}catch(e){return null;}}
 /* jump from a clip to the page it was taken from */
-async function goSource(f){const b=lib.notebooks.find(x=>x.id===f.nb);if(!b){toast('This came from a notebook that has since been deleted, so there is nowhere to jump to.',5000);return;}
+async function goSource(f){const b=lib.notebooks.find(x=>x.id===f.nb&&!x.trashed);if(!b){toast('This came from a notebook that has since been deleted, so there is nowhere to jump to.',5000);return;}
  await closeNotebook(true);await openNotebook(b.id);if(nb&&nb.id===b.id){if(pages.has(f.pg))requestAnimationFrame(()=>goPage(f.pg));else toast('That page is no longer in the notebook.',4000);}}
 
 /* ---------- clip a region into another notebook ---------- */
-function clipDefault(){const ok=b=>b&&(!nb||b.id!==nb.id);let d=lib.notebooks.find(b=>b.id===T.clipTo);if(ok(d))return d;
+function clipDefault(){const ok=b=>b&&!b.trashed&&(!nb||b.id!==nb.id);let d=lib.notebooks.find(b=>b.id===T.clipTo);if(ok(d))return d;
  d=lib.notebooks.filter(b=>ok(b)&&/^things i learned$/i.test((b.title||'').trim())).sort((x,y)=>(y.updated||0)-(x.updated||0))[0];return d||null;}
 // ask where clips should go; the answer is remembered and used from then on without asking
 async function chooseDest(){
- const others=lib.notebooks.filter(b=>!nb||b.id!==nb.id),cur=clipDefault(),def=cur?cur.id:'__new';
+ const others=lib.notebooks.filter(b=>!b.trashed&&(!nb||b.id!==nb.id)),cur=clipDefault(),def=cur?cur.id:'__new';
  const r=await ask('<h2>Send clips to</h2><p>Clips and picked words go here from now on, without asking.</p><div class="pick">'+others.map(b=>'<label><input type="radio" name="dest" value="'+b.id+'"'+(b.id===def?' checked':'')+'><span>'+esc(b.title)+'</span></label>').join('')+
   '<label><input type="radio" name="dest" value="__new"'+(def==='__new'?' checked':'')+'><span>A new notebook</span></label></div><label for="clipNew">Name for the new notebook</label><input type="text" id="clipNew" name="title" value="Things I learned" maxlength="80">'+
   '<div class="acts"><button class="btn" data-m="no">Cancel</button><button class="btn pri" data-m="ok">Use this</button></div>');
@@ -1181,7 +1191,7 @@ async function refreshOpen(ids){if(!nb)return;const key=i=>JSON.stringify(i);
  updateBar();}
 
 /* ---------- Google: lock screen + Drive sync ---------- */
-const APPV=41,CFG=window.QUIRE||{},GSI='https://accounts.google.com/gsi/client';
+const APPV=42,CFG=window.QUIRE||{},GSI='https://accounts.google.com/gsi/client';
 const unlocked=()=>{try{return localStorage.getItem('quire-unlocked')==='1';}catch(e){return false;}};
 function mergeLib(remote){const del=Object.assign({},remote.deleted,lib.deleted),by=new Map();
  for(const b of lib.notebooks)by.set(b.id,b);
