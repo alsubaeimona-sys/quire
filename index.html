@@ -859,6 +859,7 @@ function renderLib(){const sh=$('#shelf');sh.textContent='';lib.folders=lib.fold
   el.querySelector('.cover span').textContent=b.title;el.querySelector('.nbt').textContent=b.title;if(inTrash)el.querySelector('.nbmeta span').textContent+=' · deleted '+new Date(b.trashed).toLocaleDateString('en-US',{month:'short',day:'numeric'})+' · '+Math.max(1,Math.ceil(30-(Date.now()-b.trashed)/DAY))+' days left';else if(fq&&inF&&inF!==curFolder)el.querySelector('.nbmeta span').textContent+=' · in '+fname(inF);sh.appendChild(el);
   const show=d=>{if(!d||!el.isConnected)return;const c=el.querySelector('.cover'),im=new Image();im.alt='';im.onload=()=>{if(im.naturalWidth>im.naturalHeight)im.classList.add('land');};im.src=d;c.appendChild(im);el.classList.add('pic');};
   coverQ=coverQ.then(()=>Store.get('c'+b.id)).then(r=>r.exists&&r.data.v===2?r.data.d:makeCover(b)).then(show).catch(()=>{});}
+ if(lib.notebooks.some(b=>!b.trashed&&(b.updated||0)<DEDUPE_AT&&DEDUPE.some(d=>d[0]===b.id)))dedupeOnce();
  const em=$('#empty');em.hidden=shown>0;em.innerHTML=inTrash?'<b>Nothing here</b>Deleted notebooks wait here for 30 days. You can bring one back until then.':fq?'<b>Nothing by that name</b>This looks at notebook and folder names. To find a word inside a notebook, open it and tap the magnifier.':here?'<b>This folder is empty</b>Make a notebook here, import a PDF here, or go back and drag one onto this folder.':'<b>No notebooks yet</b>Start a notebook, or bring in a PDF to write on. The Margins button at the top adds writing room to every page.';
  $('#libStatus').textContent=Store.mode==='cloud'?'Saved to your Claude account. Opens on any device you sign in on.':'Saved on this device. Works with no internet. '+Sync.line()+' · version '+APPV;}
 function touchLib(){libDirty=true;queueSave(100);renderLib();}
@@ -903,6 +904,18 @@ $('#shelf').addEventListener('click',e=>{if(Date.now()-dgEnd<500)return;const o=
    if(r&&r.title.trim()){b.title=r.title.trim();b.updated=Date.now();libDirty=true;queueSave(100);renderLib();}}
   else{const ok=await ask('<h2>Delete this notebook?</h2><p></p><div class="acts"><button class="btn" data-m="no">Keep it</button><button class="btn warn" data-m="ok">Delete notebook</button></div>'.replace('<p></p>','<p>'+esc(b.title)+' ('+b.pages.length+(b.pages.length===1?' page':' pages')+') moves to Recently deleted. You can bring it back for 30 days. After that it is erased.</p>'));
    if(!ok)return;b.trashed=Date.now();b.updated=Date.now();libDirty=true;queueSave(100);renderLib();toast('Moved to Recently deleted.',3500);}});});
+/* one-time tidy, Dec 14 2026: she approved moving exactly these five Dec 12 copies to Recently deleted (each has a Dec 13 twin that stays).
+   A copy is left alone if its twin is missing, if it was touched after the approval (so Bring back sticks), or if any page of it has marks. */
+const DEDUPE=[['o7hi56vgj7','f484ife2u6'],['zux2vdr558','songbf3su3'],['jcn5xyyoma','2fxssp0lyd'],['0gx4coe6f7','qvz4nbij57'],['0r1m0ys3eu','toshmuzty3']],DEDUPE_AT=1797270322247;
+let dedupeBusy=false;
+async function dedupeOnce(){if(dedupeBusy)return;dedupeBusy=true;let moved=0;
+ try{for(const [gone,keep] of DEDUPE){const b=lib.notebooks.find(x=>x.id===gone),k=lib.notebooks.find(x=>x.id===keep);
+   if(!b||b.trashed||!k||k.trashed||(b.updated||0)>=DEDUPE_AT)continue;let marked=false;
+   for(const id of b.pages){const r=await Store.get('p'+id);if(r.exists&&r.data&&((r.data.s&&r.data.s!=='[]')||r.data.n>1)){marked=true;break;}}
+   if(marked||!lib.notebooks.includes(b))continue;b.trashed=Date.now();b.updated=Date.now();moved++;}
+  if(moved){libDirty=true;queueSave(100);renderLib();toast('Moved '+moved+(moved===1?' duplicate':' duplicates')+' to Recently deleted.',5000);}}
+ catch(e){}
+ dedupeBusy=false;}
 /* erase a notebook for good: this device now, Drive at the next sync */
 async function purgeNb(b){if(!lib.notebooks.includes(b))return;lib.notebooks=lib.notebooks.filter(x=>x!==b);lib.deleted=lib.deleted||{};lib.deleted[b.id]=Date.now();libDirty=true;queueSave(100);
  Store.del('c'+b.id).catch(()=>{});
@@ -1191,7 +1204,7 @@ async function refreshOpen(ids){if(!nb)return;const key=i=>JSON.stringify(i);
  updateBar();}
 
 /* ---------- Google: lock screen + Drive sync ---------- */
-const APPV=42,CFG=window.QUIRE||{},GSI='https://accounts.google.com/gsi/client';
+const APPV=43,CFG=window.QUIRE||{},GSI='https://accounts.google.com/gsi/client';
 const unlocked=()=>{try{return localStorage.getItem('quire-unlocked')==='1';}catch(e){return false;}};
 function mergeLib(remote){const del=Object.assign({},remote.deleted,lib.deleted),by=new Map();
  for(const b of lib.notebooks)by.set(b.id,b);
