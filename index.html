@@ -860,6 +860,7 @@ function renderLib(){const sh=$('#shelf');sh.textContent='';lib.folders=lib.fold
   const show=d=>{if(!d||!el.isConnected)return;const c=el.querySelector('.cover'),im=new Image();im.alt='';im.onload=()=>{if(im.naturalWidth>im.naturalHeight)im.classList.add('land');};im.src=d;c.appendChild(im);el.classList.add('pic');};
   coverQ=coverQ.then(()=>Store.get('c'+b.id)).then(r=>r.exists&&r.data.v===2?r.data.d:makeCover(b)).then(show).catch(()=>{});}
  if(lib.notebooks.some(b=>!b.trashed&&(b.updated||0)<DEDUPE_AT&&DEDUPE.some(d=>d[0]===b.id)))dedupeOnce();
+ if(lib.notebooks.some(tolTodo))tolOnce();
  const em=$('#empty');em.hidden=shown>0;em.innerHTML=inTrash?'<b>Nothing here</b>Deleted notebooks wait here for 30 days. You can bring one back until then.':fq?'<b>Nothing by that name</b>This looks at notebook and folder names. To find a word inside a notebook, open it and tap the magnifier.':here?'<b>This folder is empty</b>Make a notebook here, import a PDF here, or go back and drag one onto this folder.':'<b>No notebooks yet</b>Start a notebook, or bring in a PDF to write on. The Margins button at the top adds writing room to every page.';
  $('#libStatus').textContent=Store.mode==='cloud'?'Saved to your Claude account. Opens on any device you sign in on.':'Saved on this device. Works with no internet. '+Sync.line()+' · version '+APPV;}
 function touchLib(){libDirty=true;queueSave(100);renderLib();}
@@ -916,6 +917,21 @@ async function dedupeOnce(){if(dedupeBusy)return;dedupeBusy=true;let moved=0;
   if(moved){libDirty=true;queueSave(100);renderLib();toast('Moved '+moved+(moved===1?' duplicate':' duplicates')+' to Recently deleted.',5000);}}
  catch(e){}
  dedupeBusy=false;}
+/* One-time tidy Mona asked for on Dec 14 2026: a "Tolstoy" folder holding her four Tolstoy readings, and the old (Wiener) "On Life" moved to Recently deleted.
+   Each notebook is handled once (b.tidy), so anything she moves or brings back afterwards stays where she put it. The old On Life is kept (and filed) if any page of it has marks. */
+const TOL_F='tolstoy0001',TOL_IN=['A Confession - Leo Tolstoy','Thoughts on God - Leo Tolstoy','On the Meaning of Life - Leo Tolstoy','On Life (Maude translation) - Leo Tolstoy'],TOL_OUT='On Life - Leo Tolstoy';
+const tolTodo=b=>!b.trashed&&!b.tidy&&(TOL_IN.includes(b.title)||b.title===TOL_OUT);
+let tolBusy=false;
+async function tolOnce(){if(tolBusy)return;tolBusy=true;let moved=0,gone=0;
+ try{for(const b of lib.notebooks.filter(tolTodo)){let out=b.title===TOL_OUT;
+   if(out)for(const id of b.pages){const r=await Store.get('p'+id);if(r.exists&&r.data&&((r.data.s&&r.data.s!=='[]')||r.data.n>1)){out=false;break;}}
+   if(!lib.notebooks.includes(b)||b.trashed||b.tidy)continue;
+   if(out){b.trashed=Date.now();gone++;}
+   else if(!(lib.deleted||{})[TOL_F]){lib.folders=lib.folders||[];if(!lib.folders.some(f=>f.id===TOL_F))lib.folders.push({id:TOL_F,name:'Tolstoy',updated:Date.now()});if(b.folder!==TOL_F){b.folder=TOL_F;moved++;}}
+   b.tidy=1;b.updated=Date.now();}
+  if(moved||gone){libDirty=true;queueSave(100);renderLib();toast((moved?'Moved '+moved+' to the Tolstoy folder. ':'')+(gone?'The old On Life is in Recently deleted.':''),6000);}}
+ catch(e){}
+ tolBusy=false;}
 /* erase a notebook for good: this device now, Drive at the next sync */
 async function purgeNb(b){if(!lib.notebooks.includes(b))return;lib.notebooks=lib.notebooks.filter(x=>x!==b);lib.deleted=lib.deleted||{};lib.deleted[b.id]=Date.now();libDirty=true;queueSave(100);
  Store.del('c'+b.id).catch(()=>{});
@@ -1204,7 +1220,7 @@ async function refreshOpen(ids){if(!nb)return;const key=i=>JSON.stringify(i);
  updateBar();}
 
 /* ---------- Google: lock screen + Drive sync ---------- */
-const APPV=43,CFG=window.QUIRE||{},GSI='https://accounts.google.com/gsi/client';
+const APPV=44,CFG=window.QUIRE||{},GSI='https://accounts.google.com/gsi/client';
 const unlocked=()=>{try{return localStorage.getItem('quire-unlocked')==='1';}catch(e){return false;}};
 function mergeLib(remote){const del=Object.assign({},remote.deleted,lib.deleted),by=new Map();
  for(const b of lib.notebooks)by.set(b.id,b);
