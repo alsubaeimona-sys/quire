@@ -90,6 +90,8 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid 
 .sheet canvas.over{touch-action:pan-x pan-y}
 #editor:not(.zoomed) #stage{overflow-x:hidden}
 #editor.lockz #stage{overflow-x:hidden;touch-action:pan-y}
+#editor.lockz #pages{width:100%;min-width:0;overflow-x:clip}
+#editor.lockz .pg{left:var(--lx,0px)}
 #editor.lockz .sheet canvas.over{touch-action:pan-y}
 #editor.finger .sheet canvas.over{touch-action:none}
 .pgno{position:absolute;left:0;bottom:-26px;font-size:12px;color:var(--muted)}
@@ -273,7 +275,7 @@ const ICON={
 const ico=n=>'<svg viewBox="0 0 24 24"><path d="'+ICON[n]+'"/></svg>';
 
 /* ---------- preferences (per device) ---------- */
-const T={tool:'pen',pen:{k:'fountain',c:'#1b1f3b',w:2.2},hl:{c:'#ffd84d',w:16},er:{mode:'stroke',w:12},sh:{k:'rect'},tape:{c:'#f2b8c6'},finger:false,zoom:1,allPages:false,zlock:false,zx:0,scr:{on:'yes'},rd:{r:'1',v:'nat'},mini:{tools:['pen','hl','er','undo'],pos:'tr',colors:false}};
+const T={tool:'pen',pen:{k:'fountain',c:'#1b1f3b',w:2.2},hl:{c:'#ffd84d',w:16},er:{mode:'stroke',w:12},sh:{k:'rect'},tape:{c:'#f2b8c6'},finger:false,zoom:1,allPages:false,zlock:false,zx:0,zl:null,scr:{on:'yes'},rd:{r:'1',v:'nat'},mini:{tools:['pen','hl','er','undo'],pos:'tr',colors:false}};
 try{const p=JSON.parse(localStorage.getItem('quire-prefs')||'null');if(p)for(const k in T)if(k in p)T[k]=typeof T[k]==='object'?Object.assign(T[k],p[k]):p[k];}catch(e){}
 const savePrefs=()=>{try{localStorage.setItem('quire-prefs',JSON.stringify(T));}catch(e){}};
 
@@ -449,9 +451,16 @@ function relayout(){computeFit();for(const[id,v]of views){const pg=pages.get(id)
 function setZoom(z,fx,fy,force){if(T.zlock&&!force)return;z=clamp(z,.4,4);const r=stage.getBoundingClientRect(),ox=(fx==null?r.width/2:fx-r.left),oy=(fy==null?r.height/2:fy-r.top),k=z/T.zoom;
  const sl=(stage.scrollLeft+ox)*k-ox,st=(stage.scrollTop+oy)*k-oy;T.zoom=z;relayout();stage.scrollLeft=sl;stage.scrollTop=st;updateBar();savePrefs();}
 function findCur(){const r=stage.getBoundingClientRect(),mid=r.top+r.height/2;let best=null,bd=1e9;for(const[id,v]of views){const b=v.el.getBoundingClientRect(),d=mid<b.top?b.top-mid:mid>b.bottom?mid-b.bottom:0;if(d<bd){bd=d;best=id;}}if(best&&best!==cur){cur=best;updateBar();}}
-/* locked: the zoom stays as it is and the page keeps its sideways place (T.zx = how far across, 0 to 1); only up and down moves */
-function lockX(){if(!T.zlock)return;const m=stage.scrollWidth-stage.clientWidth,x=m>0?Math.round(clamp(T.zx||0,0,1)*m):0;if(Math.abs(stage.scrollLeft-x)>1)stage.scrollLeft=x;}
-let scT=0;stage.addEventListener('scroll',()=>{lockX();if(scT)return;scT=setTimeout(()=>{scT=0;findCur();},120);},{passive:true});
+/* locked: the zoom stays as it is and the page keeps its sideways place; only up and down moves.
+   The pages are shifted with CSS (--lx) and the overflow is clipped, so there is nothing sideways left to scroll (snapping scrollLeft back made the page shake on iPad).
+   T.zl = where the sheet's left edge sits, as a share of the sheet's width (negative when the left margin is cut off). */
+function sheetLeft(){const v=views.values().next().value;if(!v)return null;const sr=stage.getBoundingClientRect(),r=v.sheet.getBoundingClientRect();return r.width?{l:r.left-sr.left,w:r.width}:null;}
+function lockX(){const ed=$('#editor');
+ if(!T.zlock){ed.classList.remove('lockz');pagesEl.style.removeProperty('--lx');return;}
+ if(T.zl==null){ed.classList.remove('lockz');pagesEl.style.removeProperty('--lx');const m=stage.scrollWidth-stage.clientWidth;stage.scrollLeft=m>0?clamp(T.zx||0,0,1)*m:0;const a=sheetLeft();if(!a)return;T.zl=a.l/a.w;savePrefs();}
+ ed.classList.add('lockz');pagesEl.style.setProperty('--lx','0px');stage.scrollLeft=0;const a=sheetLeft();if(a)pagesEl.style.setProperty('--lx',Math.round(T.zl*a.w-a.l)+'px');}
+function setLock(on){const a=sheetLeft();T.zlock=on;if(on){T.zl=a?a.l/a.w:0;lockX();}else{lockX();const b=sheetLeft();if(a&&b)stage.scrollLeft+=b.l-a.l;}savePrefs();updateBar();}
+let scT=0;stage.addEventListener('scroll',()=>{if(scT)return;scT=setTimeout(()=>{scT=0;findCur();},120);},{passive:true});
 window.addEventListener('resize',()=>{if(nb)relayout();});
 function goPage(id){const v=views.get(id);if(v){stage.scrollTop=v.el.offsetTop-30;cur=id;updateBar();}}
 
@@ -738,7 +747,7 @@ function updateBar(){if(!nb)return;if(T.tool==='laser'||T.tool==='tape')T.tool='
   tbtn('ruler','ruler','Ruler: draw next to its edge for a straight line',R.on)+tbtn('finger','finger',T.finger?'Finger draws (on). Two fingers scroll and zoom.':'Draw with a finger (off). Pencil always draws.',T.finger)+
   tbtn('focus','focus','Full screen with a small toolbar')+tbtn('more','more','Page and paper options');
  $('#nbTitle').textContent=nb.title;setStatus(dirty.size||libDirty||flushing?'saving':'saved');
- $('#editor').classList.toggle('finger',T.finger);$('#editor').classList.toggle('lockz',!!T.zlock);$('#editor').classList.toggle('zoomed',T.zoom>1.01);$('#editor').classList.toggle('seltext',T.tool==='seltext');syncText();
+ $('#editor').classList.toggle('finger',T.finger);$('#editor').classList.toggle('zoomed',T.zoom>1.01);$('#editor').classList.toggle('seltext',T.tool==='seltext');syncText();
  const mini=$('#mini'),mc=T.mini;if(!mc.lis){mc.lis=1;if(!mc.tools.includes('listen'))mc.tools.push('listen');savePrefs();}   // show the new Listen button once; she can untick it after
  mini.hidden=!focusOn;mini.className=mc.pos;$('#editor').classList.toggle('minitop',focusOn&&(mc.pos==='tr'||mc.pos==='tl'));
  if(focusOn)mini.innerHTML=MINI.filter(x=>mc.tools.includes(x[0])).map(x=>x[0]==='undo'||x[0]==='redo'?tbtn(x[0],x[0],x[1],false,!(x[0]==='undo'?undo:redo).length):x[0]==='marks'?tbtn('marks','marks',x[1],isMarked(cur)):x[0]==='margins'||x[0]==='pages'||x[0]==='search'?tbtn(x[0],x[0],x[1]):x[0]==='ruler'?tbtn('ruler','ruler',x[1],R.on):x[0]==='listen'?tbtn('listen','listen',RD.on?'Stop listening':x[1],RD.on):tbtn('tool:'+x[0],x[0],x[1],T.tool===x[0])).join('')+
@@ -779,9 +788,9 @@ const barClick=e=>{const b=e.target.closest('[data-b]');if(!b)return;const a=b.d
  else if(a==='finger'){T.finger=!T.finger;savePrefs();updateBar();toast(T.finger?'Finger draws. Use two fingers to scroll and zoom.':'Finger scrolls. Pencil or mouse draws.');}
  else if(a==='margins')marginsPop(b);
  else if(a==='zoom')openPop(b,'<div class="menu"><button data-a="lock">'+(T.zlock?'✓ Locked at '+Math.round(T.zoom*100)+'%. Tap to unlock':'Lock here, at '+Math.round(T.zoom*100)+'% (only up and down)')+'</button><hr><button data-a="1">Fit the page width</button><button data-a="0.75">75%</button><button data-a="1.5">150%</button><button data-a="2">200%</button><button data-a="3">300%</button></div>',z=>{closePop();
-  if(z==='lock'){T.zlock=!T.zlock;if(T.zlock){const m=stage.scrollWidth-stage.clientWidth;T.zx=m>0?stage.scrollLeft/m:0;}savePrefs();updateBar();toast(T.zlock?'Locked at '+Math.round(T.zoom*100)+'%. The page only moves up and down. To lock a different size or part, unlock, set it, and lock again.':'Unlocked. Pinch with two fingers to zoom.',5000);}
-  else if(z==='1'){T.zlock=false;setZoom(1,null,null,true);stage.scrollLeft=0;}
-  else{T.zlock=false;setZoom(+z);}});
+  if(z==='lock'){setLock(!T.zlock);toast(T.zlock?'Locked at '+Math.round(T.zoom*100)+'%. The page only moves up and down. To lock a different size or part, unlock, set it, and lock again.':'Unlocked. Pinch with two fingers to zoom.',5000);}
+  else if(z==='1'){setLock(false);setZoom(1,null,null,true);stage.scrollLeft=0;}
+  else{setLock(false);setZoom(+z);}});
  else if(a==='pages')pagesPop(b);
  else if(a==='marks')marksPop(b);
  else if(a==='ruler')toggleRuler();
@@ -1242,7 +1251,7 @@ async function refreshOpen(ids){if(!nb)return;const key=i=>JSON.stringify(i);
  updateBar();}
 
 /* ---------- Google: lock screen + Drive sync ---------- */
-const APPV=45,CFG=window.QUIRE||{},GSI='https://accounts.google.com/gsi/client';
+const APPV=46,CFG=window.QUIRE||{},GSI='https://accounts.google.com/gsi/client';
 const unlocked=()=>{try{return localStorage.getItem('quire-unlocked')==='1';}catch(e){return false;}};
 function mergeLib(remote){const del=Object.assign({},remote.deleted,lib.deleted),by=new Map();
  for(const b of lib.notebooks)by.set(b.id,b);
