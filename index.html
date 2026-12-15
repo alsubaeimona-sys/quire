@@ -819,13 +819,13 @@ async function miniConfig(){const mc=T.mini,POS=[['tr','Top right'],['tl','Top l
  if(!r)return;mc.tools=MINI.map(x=>x[0]).filter(k=>r['t_'+k]);mc.colors=!!r.colors;mc.pos=r.pos||'tr';savePrefs();updateBar();relayout();}
 function swatches(list,cur,key){return list.map(c=>'<button class="sw'+(c===cur?' on':'')+'" style="background:'+c+'" data-o="'+key+'" data-v="'+c+'" aria-label="Color '+c+'"></button>').join('')+
  '<span class="sw custom'+(list.includes(cur)?'':' on')+'" title="Pick any color"><input type="color" data-oc="'+key+'" value="'+(/^#[0-9a-f]{6}$/i.test(cur)?cur:'#000000')+'" aria-label="Pick any color"></span>';}
-function dots(list,cur,key,scale){return list.map(w=>'<button class="dot'+(w===cur?' on':'')+'" data-o="'+key+'" data-v="'+w+'" aria-label="Thickness '+w+'"><i style="width:'+Math.max(3,w*scale)+'px;height:'+Math.max(3,w*scale)+'px"></i></button>').join('');}
+function dots(list,cur,key,scale){return list.map(w=>'<button class="dot'+(w===cur?' on':'')+'" data-o="'+key+'" data-v="'+w+'" aria-label="Thickness '+w+'"><i style="width:'+Math.max(2,w*scale)+'px;height:'+Math.max(2,w*scale)+'px"></i></button>').join('');}
 function seg(list,cur,key){return '<span class="seg">'+list.map(o=>'<button class="'+(o[0]===cur?'on':'')+'" data-o="'+key+'" data-v="'+o[0]+'">'+o[1]+'</button>').join('')+'</span>';}
 function updateOpts(){if(T.tool==='laser'||T.tool==='tape')T.tool='pen';const t=T.tool;let h='';
- if(t==='pen')h=seg([['fountain','Fountain'],['ball','Ball'],['brush','Brush']],T.pen.k,'pen.k')+swatches(PEN_COLORS,T.pen.c,'pen.c')+dots([1.2,2.2,3.6,6],T.pen.w,'pen.w',3)+seg([['yes','Scratch out to erase'],['no','Off']],T.scr.on,'scr.on');
+ if(t==='pen')h=seg([['fountain','Fountain'],['ball','Ball'],['brush','Brush']],T.pen.k,'pen.k')+swatches(PEN_COLORS,T.pen.c,'pen.c')+dots([.7,1.2,2.2,3.6,6],T.pen.w,'pen.w',3)+seg([['yes','Scratch out to erase'],['no','Off']],T.scr.on,'scr.on');
  else if(t==='hl')h=swatches(HL_COLORS,T.hl.c,'hl.c')+dots([10,16,24],T.hl.w,'hl.w',.8);
  else if(t==='er')h=seg([['stroke','Whole stroke'],['precise','Precise']],T.er.mode,'er.mode')+dots([6,12,24,48],T.er.w,'er.w',.45)+'<span class="lbl">Text and pictures are safe from the eraser</span>';
- else if(t==='sh')h=seg([['rect','Rectangle'],['ellipse','Ellipse'],['line','Line'],['arrow','Arrow']],T.sh.k,'sh.k')+swatches(PEN_COLORS,T.pen.c,'pen.c')+dots([1.2,2.2,3.6,6],T.pen.w,'pen.w',3);
+ else if(t==='sh')h=seg([['rect','Rectangle'],['ellipse','Ellipse'],['line','Line'],['arrow','Arrow']],T.sh.k,'sh.k')+swatches(PEN_COLORS,T.pen.c,'pen.c')+dots([.7,1.2,2.2,3.6,6],T.pen.w,'pen.w',3);
  else if(t==='tx')h='<span class="lbl">Tap the page to type. Tap text to edit it.</span>'+swatches(PEN_COLORS,T.pen.c,'pen.c');
  else if(t==='lasso')h=seg([['free','Freehand'],['rect','Square']],(T.lasso&&T.lasso.k)||'free','lasso.k')+'<span class="lbl">Drag to move, pull the corner dot to resize.</span>';
  else if(t==='tape')h=swatches(TAPE_COLORS,T.tape.c,'tape.c')+'<span class="lbl">Drag to lay tape over an answer. Tap tape to peek under it.</span>';
@@ -1491,7 +1491,7 @@ async function refreshOpen(ids){if(!nb)return;const key=i=>JSON.stringify(i);
  updateBar();}
 
 /* ---------- Google: lock screen + Drive sync ---------- */
-const APPV=59,CFG=window.QUIRE||{},GSI='https://accounts.google.com/gsi/client';
+const APPV=60,CFG=window.QUIRE||{},GSI='https://accounts.google.com/gsi/client';
 const unlocked=()=>{try{return localStorage.getItem('quire-unlocked')==='1';}catch(e){return false;}};
 function mergeLib(remote){const del=Object.assign({},remote.deleted,lib.deleted),by=new Map();
  for(const b of lib.notebooks)by.set(b.id,b);
