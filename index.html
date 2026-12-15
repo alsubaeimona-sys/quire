@@ -288,7 +288,7 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 
 /* ---------- constants ---------- */
 const PAPERS={white:{bg:'#ffffff',rule:'#c9d3dc',dark:false},cream:{bg:'#fbf8ee',rule:'#ddd6c2',dark:false},dark:{bg:'#1e2226',rule:'#3b444c',dark:true}};
-const TPLS=[['blank','Blank'],['ruled','Ruled'],['grid','Squared'],['split','Journal, split down the middle'],['dots','Dotted'],['cornell','Cornell'],['weekly','Weekly agenda'],['hours','Weekly hours'],['hoursgrid','Weekly hours, grid'],['daily','Day plan'],['plan','Project plan']];
+const TPLS=[['blank','Blank'],['ruled','Ruled'],['grid','Squared'],['split','Journal, split down the middle'],['dots','Dotted'],['cornell','Cornell'],['weekly','Weekly agenda'],['hours','Weekly hours'],['daily','Day plan'],['plan','Project plan']];
 const COVERS=['#1f6f8b','#b5533c','#3d7a52','#5b4b8a','#2b2f36','#c08a1e','#a13d63'];
 const PEN_COLORS=['#1b1f3b','#000000','#d7263d','#1b7f5c','#2456d6','#8a3ffc','#f08a24','#ffffff'];
 const HL_COLORS=['#ffd84d','#8ef0a8','#ff9ecb','#8ecbff','#ffb169'];
@@ -429,18 +429,16 @@ function drawPaper(ctx,pg){
  if(tp==='weekly'||tp==='daily'||tp==='plan')drawPlanner(ctx,pg,P);
  if(tp==='split'){ctx.strokeStyle=P.rule;ctx.lineWidth=.6;ctx.beginPath();for(let y=Math.ceil((y0+1)/20)*20;y<y1;y+=20){ctx.moveTo(x0,y);ctx.lineTo(x1,y);}for(let x=W/2-Math.floor((W/2-x0)/20)*20;x<x1;x+=20){ctx.moveTo(x,y0);ctx.lineTo(x,y1);}ctx.stroke();
   ctx.strokeStyle=P.dark?'#c3ccd2':'#3d4452';ctx.lineWidth=1.1;ctx.lineCap='round';ctx.beginPath();ctx.moveTo(W/2,28);ctx.lineTo(W/2,H-28);ctx.stroke();}   // her paper habit: one long line down the middle
- if(tp==='hours'||tp==='hoursgrid')drawHours(ctx,pg,P,tp==='hoursgrid');}
-// copied from her paper planner: seven days across, a gray band of day names, an all-day box, then 8 to 22 with the hour on each day's line and a dot at each half hour
-function drawHours(ctx,pg,P,grid){const W=pg.w,H=pg.h,L=26,Rt=W-14,cw=(Rt-L)/7,ink=P.dark?'#aab4bb':'#6b7773',bar=P.dark?'#4a555c':'#a9ada9',F='Figtree,-apple-system,BlinkMacSystemFont,sans-serif',top=44,bh=19,allday=top+bh+82,bot=H-22,step=(bot-allday)/16,u=step/2;
- const ln=(x1,y1,x2,y2,c,w,d)=>{ctx.beginPath();ctx.moveTo(x1,y1);ctx.lineTo(x2,y2);ctx.strokeStyle=c;ctx.lineWidth=w;ctx.setLineDash(d||[]);ctx.stroke();ctx.setLineDash([]);};
+ if(tp==='hours'||tp==='hoursgrid')drawHours(ctx,pg,P);}
+// copied from her paper planner: seven days across, a gray band of day names, an all-day box, then 8 to 22. She asked for squares instead of dotted hour lines: one square is half an hour tall, four squares make a day.
+function drawHours(ctx,pg,P){const W=pg.w,H=pg.h,L=26,Rt=W-14,cw=(Rt-L)/7,ink=P.dark?'#aab4bb':'#6b7773',bar=P.dark?'#4a555c':'#a9ada9',day=P.dark?'#66737c':'#a9aea6',F='Figtree,-apple-system,BlinkMacSystemFont,sans-serif',top=44,bh=19,head=top+bh,g=cw/4,u=(H-22-head)/36,allday=head+4*u,bot=H-22;
+ const ln=(x1,y1,x2,y2,c,w)=>{ctx.beginPath();ctx.moveTo(x1,y1);ctx.lineTo(x2,y2);ctx.strokeStyle=c;ctx.lineWidth=w;ctx.stroke();};
  ctx.save();ctx.textBaseline='alphabetic';ctx.font='600 13px '+F;ctx.fillStyle=ink;ctx.fillText('Week of',L,28);ln(L+ctx.measureText('Week of').width+8,29,L+cw*3,29,ink,.7);
- if(grid){const g=cw/4;for(let i=0;i<=28;i++)if(i%4)ln(L+i*g,top+bh,L+i*g,bot,P.rule,.45);for(let y=allday+u;y<bot-.5;y+=u)ln(L,y,Rt,y,P.rule,.45);for(let y=allday-u;y>top+bh+4;y-=u)ln(L,y,Rt,y,P.rule,.45);}
+ for(let i=1;i<28;i++)if(i%4)ln(L+i*g,head,L+i*g,bot,P.rule,.6);for(let i=1;i<36;i++)if(i!==4)ln(L,head+i*u,Rt,head+i*u,P.rule,.6);
+ for(let i=0;i<=7;i++)ln(L+i*cw,head,L+i*cw,bot,day,.8);
  ctx.fillStyle=bar;ctx.fillRect(L,top,Rt-L,bh);ctx.font='600 9.5px '+F;ctx.fillStyle=P.dark?'#eef2f4':'#ffffff';['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday'].forEach((d,i)=>ctx.fillText(d,L+i*cw+6,top+13));
- for(let i=0;i<=7;i++)ln(L+i*cw,top+bh,L+i*cw,grid?bot:allday,ink,.6,[1,2]);
- for(let i=0;i<7;i++)ln(L+i*cw+cw-30,top+bh+19,L+i*cw+cw-8,top+bh+19,P.rule,.9);   // a short line for the date
- ln(L,allday,Rt,allday,ink,.9);ln(L,bot,Rt,bot,ink,.9);ctx.textAlign='center';ctx.font='600 7.5px '+F;
- for(let h=8;h<=22;h++){const y=allday+(h-7)*step;ln(L,y,Rt,y,ink,.6,[1,2]);for(let i=0;i<7;i++){const x=L+i*cw;ctx.fillStyle=P.bg;ctx.fillRect(x-7,y-5,14,10);ctx.fillStyle=ink;ctx.fillText(String(h),x,y+2.6);}}
- for(let h=7;h<=22;h++)for(let i=0;i<7;i++){ctx.fillStyle=ink;ctx.beginPath();ctx.arc(L+i*cw,allday+(h-7)*step+u,.9,0,7);ctx.fill();}
+ ln(L,allday,Rt,allday,ink,.9);ln(L,bot,Rt,bot,ink,.9);ctx.textAlign='center';ctx.font='600 6px '+F;
+ for(let h=8;h<=22;h++){const y=allday+(h-7)*2*u;for(let i=0;i<7;i++){const x=L+i*cw;ctx.fillStyle=P.bg;ctx.fillRect(x-4.6,y-4,9.2,8);ctx.fillStyle=ink;ctx.fillText(String(h),x,y+2.1);}}
  ctx.restore();}
 function drawPlanner(ctx,pg,P){const W=pg.w,H=pg.h,M=36,ink=P.dark?'#aab4bb':'#6b7773',tp=pg.tpl;
  const label=(t,x,y,z)=>{ctx.font='600 '+(z||8.5)+'px Figtree,-apple-system,BlinkMacSystemFont,sans-serif';ctx.fillStyle=ink;ctx.textBaseline='alphabetic';ctx.fillText(t,x,y);};
@@ -1481,7 +1479,7 @@ async function refreshOpen(ids){if(!nb)return;const key=i=>JSON.stringify(i);
  updateBar();}
 
 /* ---------- Google: lock screen + Drive sync ---------- */
-const APPV=57,CFG=window.QUIRE||{},GSI='https://accounts.google.com/gsi/client';
+const APPV=58,CFG=window.QUIRE||{},GSI='https://accounts.google.com/gsi/client';
 const unlocked=()=>{try{return localStorage.getItem('quire-unlocked')==='1';}catch(e){return false;}};
 function mergeLib(remote){const del=Object.assign({},remote.deleted,lib.deleted),by=new Map();
  for(const b of lib.notebooks)by.set(b.id,b);
