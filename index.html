@@ -1087,7 +1087,11 @@ $('#fStk').addEventListener('change',async e=>{const fs=[...e.target.files];e.ta
    if(!list.length)continue;await stkTidy();const s2=busy('Saving stickers');s2('Saving '+list.length+'…');R0+=list.length;n+=await keepStickers(list,kind);unbusy();}
   catch(err){unbusy();toast((err&&err.message)||'Could not read that picture.',4000);}}
  if(fs.length){if(n||R0)toast(!n?'You already have '+(R0===1?'that one.':'those.'):n===1?'Sticker added.':n+' stickers added.');const a=$('#bar [data-b="stk"]');const b=stkAnchor&&stkAnchor.isConnected?stkAnchor:a;if(nb&&b)stickerPop(b);}});
-async function stkShow(root){for(const im of root.querySelectorAll('img[data-src]')){if(!im.isConnected)return;try{const r=await Store.get('i'+im.dataset.src);if(r.exists)im.src=r.data.d;}catch(e){}}}
+// only the stickers on screen (and a little above and below) hold their picture: hundreds at once is too much for an iPad
+let stkEye=null;
+function stkShow(root){if(stkEye)stkEye.disconnect();const load=async im=>{im._on=true;try{const r=await Store.get('i'+im.dataset.src);if(r.exists&&im._on&&im.isConnected)im.src=r.data.d;}catch(e){}};
+ stkEye=new IntersectionObserver(es=>{for(const e of es){const im=e.target;if(e.isIntersecting){if(!im._on)load(im);}else if(im._on){im._on=false;im.removeAttribute('src');}}},{root,rootMargin:'500px 0px'});
+ for(const im of root.querySelectorAll('img[data-src]'))stkEye.observe(im);}
 function stickerPop(anchor,rm){stkAnchor=anchor;const all=(lib.stickers||[]).slice().sort((a,b)=>b.at-a.at||a.o-b.o),by=new Map(all.map(s=>[s.id,s])),rec=rm?[]:T.stk.r.map(i=>by.get(i)).filter(Boolean).slice(0,6);
  const b=s=>'<button data-a="'+(rm?'rm:':'put:')+s.id+'" aria-label="Sticker"><img alt="" data-src="'+s.src+'"></button>',top=pop.hidden?0:pop.scrollTop;
  openPop(anchor,'<h3>Stickers</h3><p>'+(rm?'Tap the ones to remove. Copies already on your pages stay.':all.length?'Tap one to put it on the page.':'Add a sheet of stickers and Quire cuts out each one. Or add your own pictures.')+'</p><div class="stkh"><button class="btn'+(rm?'':' pri')+'" data-a="'+(rm?'done':'add')+'">'+(rm?'Done':'Add pictures')+'</button>'+(all.length&&!rm?'<button class="btn" data-a="edit">Remove some</button>':'')+'</div>'+
@@ -1506,7 +1510,7 @@ async function refreshOpen(ids){if(!nb)return;const key=i=>JSON.stringify(i);
  updateBar();}
 
 /* ---------- Google: lock screen + Drive sync ---------- */
-const APPV=65,CFG=window.QUIRE||{},GSI='https://accounts.google.com/gsi/client';
+const APPV=66,CFG=window.QUIRE||{},GSI='https://accounts.google.com/gsi/client';
 const unlocked=()=>{try{return localStorage.getItem('quire-unlocked')==='1';}catch(e){return false;}};
 function mergeLib(remote){const del=Object.assign({},remote.deleted,lib.deleted),by=new Map();
  for(const b of lib.notebooks)by.set(b.id,b);
