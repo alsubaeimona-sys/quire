@@ -1256,8 +1256,7 @@ const here=$('#here');let hereAt=null,hereT=0;
 function hideHere(){here.hidden=true;hereAt=null;clearTimeout(hereT);}
 pagesEl.addEventListener('click',e=>{if(!nb||T.tool!=='seltext'||!e.target.closest||!e.target.closest('.textLayer'))return;const z=window.getSelection();if(z&&!z.isCollapsed)return;
  const c=caretAt(e.clientX,e.clientY);if(!c||!c.n)return;const el=c.n.nodeType===1?c.n:c.n.parentElement;if(!el||!el.closest('.textLayer'))return;
- if(RD.on){placeOf(c.n,c.o).then(jumpTo);return;}
- hereAt=c;here.hidden=false;here.style.left=clamp(e.clientX-60,8,window.innerWidth-here.offsetWidth-8)+'px';here.style.top=clamp(e.clientY+16,8,window.innerHeight-60)+'px';clearTimeout(hereT);hereT=setTimeout(hideHere,7000);});
+ if(RD.on)placeOf(c.n,c.o).then(jumpTo);});   // the black 'Listen from here' pill on a plain tap was removed at her request (Dec 14); the button on the selection bar stays
 here.addEventListener('click',()=>{const c=hereAt;hideHere();if(!c)return;if(rdNat()&&!rdAudio())useSys();placeOf(c.n,c.o).then(p=>{if(p)listenFrom(p.pid,p.off);});});
 stage.addEventListener('scroll',()=>{if(!here.hidden)hideHere();},{passive:true});
 const PI={back:'M6 5h2.500v14H6zM19 5v14l-9-7z',fwd:'M15.500 5H18v14h-2.500zM5 5v14l9-7z',play:'M7 4l13 8-13 8z',pause:'M6.500 4h4v16h-4zM13.500 4h4v16h-4z',stop:'M6 6l12 12M18 6L6 18'};
@@ -1301,7 +1300,7 @@ async function refreshOpen(ids){if(!nb)return;const key=i=>JSON.stringify(i);
  updateBar();}
 
 /* ---------- Google: lock screen + Drive sync ---------- */
-const APPV=48,CFG=window.QUIRE||{},GSI='https://accounts.google.com/gsi/client';
+const APPV=49,CFG=window.QUIRE||{},GSI='https://accounts.google.com/gsi/client';
 const unlocked=()=>{try{return localStorage.getItem('quire-unlocked')==='1';}catch(e){return false;}};
 function mergeLib(remote){const del=Object.assign({},remote.deleted,lib.deleted),by=new Map();
  for(const b of lib.notebooks)by.set(b.id,b);
@@ -1465,7 +1464,9 @@ if('serviceWorker' in navigator){const had=!!navigator.serviceWorker.controller;
  const apply=()=>{if(!nb&&M.hidden&&!Sync.busy)location.reload();else pend=true;};
  navigator.serviceWorker.addEventListener('controllerchange',()=>{if(had)apply();});
  setInterval(()=>{if(pend&&!nb&&M.hidden&&!Sync.busy)location.reload();},4000);
- document.addEventListener('visibilitychange',()=>{if(!document.hidden&&reg)reg.update().catch(()=>{});});}
+ document.addEventListener('visibilitychange',()=>{if(!document.hidden&&reg)reg.update().catch(()=>{});});
+ // tap the status line on the shelf (it ends with the version number) to fetch the newest Quire right away
+ $('#libStatus').addEventListener('click',()=>{if(nb)return;toast('Checking for a newer Quire…',3500);(reg?reg.update():Promise.resolve()).catch(()=>{}).then(()=>setTimeout(()=>{if(!nb&&M.hidden&&!Sync.busy)location.reload();},3500));});}
 })();
 </script>
 
