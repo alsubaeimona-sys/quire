@@ -118,6 +118,13 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid 
 .menu button{text-align:left;padding:10px 12px;border-radius:8px}
 .menu button:active,.menu button:hover{background:var(--soft)}
 .menu hr{border:0;border-top:1px solid var(--line);margin:6px 0;width:100%}
+.ntl{position:absolute;z-index:3;pointer-events:none;transform-origin:0 0;width:0;height:0}
+.ntl i{position:absolute;background:#ffb300;opacity:.3;border-radius:1px}
+.ntl .ntb{position:absolute;pointer-events:auto;width:11px;height:11px;padding:0;border-radius:3px 3px 3px 0;background:#f59e0b;border:.6px solid #b45309;box-shadow:0 .5px 1px rgba(0,0,0,.3)}
+.ntl .ntb::after{content:'';position:absolute;inset:-7px}
+.ntq{font-style:italic;max-height:5.6em;overflow:auto}
+#ntT{width:300px;max-width:100%;box-sizing:border-box;padding:9px 11px;border-radius:9px;border:1px solid var(--line);background:#fff;color:#111;font:inherit;font-size:16px;resize:vertical;-webkit-user-select:text;user-select:text}
+#ntC{display:block;width:300px;max-width:100%;height:160px;background:#fffbe6;border:1px solid var(--line);border-radius:9px;touch-action:none}
 .bms{display:flex;flex-direction:column;gap:2px;width:300px;max-width:100%}
 .bmrow{display:flex;align-items:stretch;gap:2px}
 .bmrow button[data-a^="go:"]{flex:1;min-width:0;text-align:left;padding:8px 10px;border-radius:8px;display:flex;flex-direction:column;gap:2px}
@@ -239,7 +246,7 @@ body.playing #toast{bottom:calc(84px + env(safe-area-inset-bottom,0px))}
   <div id="modal" hidden></div>
   <div id="toast" hidden></div>
   <div id="mini" hidden></div>
-  <div id="selbar" hidden><button data-x="copy">Copy</button><button data-x="send">Send to notebook</button><button data-x="read">Listen from here</button></div>
+  <div id="selbar" hidden><button data-x="copy">Copy</button><button data-x="note">Add a note</button><button data-x="send">Send to notebook</button><button data-x="read">Listen from here</button></div>
   <button id="here" hidden>&#9654;&nbsp; Listen from here</button>
   <div id="player" hidden><button data-p="back" aria-label="Back one sentence"></button><button data-p="play" class="pp" aria-label="Pause"></button><button data-p="fwd" aria-label="Forward one sentence"></button><button data-p="spd" aria-label="Speed">1x</button><span id="pinfo"></span><button data-p="stop" aria-label="Stop listening"></button></div>
   <div id="ruler" hidden><span id="rAng"></span><i id="rRot" title="Drag to turn the ruler"></i></div>
@@ -432,7 +439,7 @@ function syncText(){for(const[id,v]of views){const pg=pages.get(id),want=(T.tool
   if(v.tl){placeText(v,pg);continue;}
   const div=document.createElement('div');div.className='textLayer';v.tl=div;v.sheet.appendChild(div);placeText(v,pg);
   (async()=>{try{const L=await ensurePdfJs(),page=await(await loadPdf(pg.pf)).getPage(pg.pi),tc=await page.getTextContent();if(v.tl!==div)return;const rt=L.renderTextLayer({textContentSource:tc,container:div,viewport:page.getViewport({scale:1}),textDivs:[]});if(rt&&rt.promise)rt.promise.then(()=>{markHits(div);rdMark(pg.id);}).catch(()=>{});}catch(e){}})();}}
-function layoutPage(v,pg){const tw=pg.m[0]+pg.w+pg.m[2],th=pg.m[1]+pg.h+pg.m[3];v.cssW=Math.round(fitW*T.zoom);v.cssH=Math.round(v.cssW*th/tw);v.S=v.cssW/tw;v.sheet.style.width=v.cssW+'px';v.sheet.style.height=v.cssH+'px';if(v.tl)placeText(v,pg);}
+function layoutPage(v,pg){const tw=pg.m[0]+pg.w+pg.m[2],th=pg.m[1]+pg.h+pg.m[3];v.cssW=Math.round(fitW*T.zoom);v.cssH=Math.round(v.cssW*th/tw);v.S=v.cssW/tw;v.sheet.style.width=v.cssW+'px';v.sheet.style.height=v.cssH+'px';if(v.tl)placeText(v,pg);noteLayer(v,pg);}
 function alloc(v,pg){const dpr=window.devicePixelRatio||1,r=Math.min(dpr,Math.sqrt(11e6/(v.cssW*v.cssH)));
  for(const c of [v.base,v.over]){c.width=Math.round(v.cssW*r);c.height=Math.round(v.cssH*r);}
  v.k=v.base.width/(pg.m[0]+pg.w+pg.m[2]);v.live=true;setT(v.over.getContext('2d'),v,pg);render(pg.id);if(sel&&sel.pid===pg.id)drawSel();if(T.tool==='seltext')syncText();}
@@ -807,15 +814,41 @@ function newPage(like){return{id:uid(),nb:nb.id,tpl:like?like.tpl:nb.tpl,paper:l
 function afterStructure(go){libDirty=true;undo=undo.filter(u=>pages.has(u.pid));redo.length=0;clearSel();buildViews();updateBar();queueSave();if(go)requestAnimationFrame(()=>goPage(go));}
 function pagesPop(anchor){const ids=nb.pages;openPop(anchor,'<h3>Pages</h3><div class="thumbs">'+ids.map((id,i)=>'<button data-a="'+id+'" class="'+(id===cur?'cur':'')+'"><canvas data-t="'+id+'"></canvas>'+(i+1)+'</button>').join('')+'</div>',id=>{closePop();goPage(id);});
  thumbRedraw=()=>pop.querySelectorAll('canvas[data-t]').forEach(c=>{const pg=pages.get(c.dataset.t);if(!pg)return;const tw=pg.m[0]+pg.w+pg.m[2],th=pg.m[1]+pg.h+pg.m[3],k=184/tw;c.width=184;c.height=Math.round(th*k);const x=c.getContext('2d');x.setTransform(k,0,0,k,pg.m[0]*k,pg.m[1]*k);drawPaper(x,pg);drawItems(x,pg,pg.items);});thumbRedraw();}
+/* ---------- notes on picked text (like a Kindle note): kept on the notebook, nb.notes = [{id, p: page id, q: the words, r: line boxes in page units, t: typed note, k: handwriting strokes, at}] ---------- */
+const nEsc=t=>String(t).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+function saveNotes(){if(!nb)return;nb.updated=Date.now();libDirty=true;queueSave(500);}
+function noteLayer(v,pg){if(v.nl){v.nl.remove();v.nl=null;}const ns=nb&&nb.notes?nb.notes.filter(n=>n.p===pg.id):[];if(!ns.length)return;
+ const d=document.createElement('div');d.className='ntl';d.style.left=pg.m[0]*v.S+'px';d.style.top=pg.m[1]*v.S+'px';d.style.transform='scale('+v.S+')';
+ d.innerHTML=ns.map(n=>n.r.map(a=>'<i style="left:'+a[0]+'px;top:'+a[1]+'px;width:'+a[2]+'px;height:'+a[3]+'px"></i>').join('')+(a=>'<button class="ntb" data-n="'+n.id+'" aria-label="Open this note" style="left:'+(a[0]+a[2]+1)+'px;top:'+(a[1]-2)+'px"></button>')(n.r[n.r.length-1])).join('');
+ v.sheet.appendChild(d);v.nl=d;}
+function paintNotes(){for(const[id,v]of views){const pg=pages.get(id);if(pg)noteLayer(v,pg);}}
+function openNote(id){const n=nb&&(nb.notes||[]).find(x=>x.id===id);if(!n)return;const anchor=pagesEl.querySelector('.ntb[data-n="'+id+'"]')||bar;
+ openPop(anchor,'<h3>Note</h3><p class="ntq">“'+nEsc(n.q.length>160?n.q.slice(0,160)+'…':n.q)+'”</p><textarea id="ntT" rows="3" placeholder="Type your note here">'+nEsc(n.t||'')+'</textarea>'+
+  '<span class="lbl" style="display:block;margin:10px 0 4px">Or write it by hand in this box</span><canvas id="ntC" width="600" height="320"></canvas>'+
+  '<div class="acts" style="margin-top:12px"><button class="btn warn" data-a="del">Delete</button><button class="btn" data-a="clr">Clear writing</button><button class="btn pri" data-a="ok">Done</button></div>',
+  a=>{if(a==='del'){nb.notes=nb.notes.filter(x=>x!==n);saveNotes();closePop();paintNotes();toast('Note deleted.');}
+   else if(a==='clr'){n.k=[];draw();saveNotes();}
+   else if(a==='ok'){n.t=ta.value.trim();saveNotes();closePop();}});
+ const ta=$('#ntT'),c=$('#ntC'),x=c.getContext('2d');let st=null,tt=0;
+ const draw=()=>{x.clearRect(0,0,600,320);x.lineWidth=3;x.lineCap=x.lineJoin='round';x.strokeStyle='#1b1f3b';for(const k of n.k||[]){x.beginPath();x.moveTo(k[0],k[1]);if(k.length===2)x.lineTo(k[0]+.1,k[1]);for(let i=2;i<k.length;i+=2)x.lineTo(k[i],k[i+1]);x.stroke();}};
+ const at=e=>{const r=c.getBoundingClientRect();return[Math.round((e.clientX-r.left)*600/r.width),Math.round((e.clientY-r.top)*320/r.height)];};
+ c.addEventListener('pointerdown',e=>{e.preventDefault();try{c.setPointerCapture(e.pointerId);}catch(_){}st=at(e);n.k=n.k||[];n.k.push(st);draw();});
+ c.addEventListener('pointermove',e=>{if(!st)return;e.preventDefault();const p=at(e),L=st.length;if(Math.abs(p[0]-st[L-2])+Math.abs(p[1]-st[L-1])<2)return;st.push(p[0],p[1]);draw();});
+ const up=()=>{if(!st)return;st=null;saveNotes();};c.addEventListener('pointerup',up);c.addEventListener('pointercancel',up);
+ c.addEventListener('touchstart',e=>e.preventDefault(),{passive:false});c.addEventListener('touchmove',e=>e.preventDefault(),{passive:false});
+ ta.addEventListener('input',()=>{clearTimeout(tt);tt=setTimeout(()=>{n.t=ta.value.trim();saveNotes();},400);});draw();}
+function goNote(id){const n=(nb.notes||[]).find(x=>x.id===id);if(!n)return;goPage(n.p);setTimeout(()=>{const b=pagesEl.querySelector('.ntb[data-n="'+id+'"]');if(b){const r=b.getBoundingClientRect(),sr=stage.getBoundingClientRect();stage.scrollTop+=r.top-sr.top-140;}setTimeout(()=>openNote(id),120);},80);}
 /* ---------- bookmarks: kept on the notebook (nb.marks = [{p: page id, t: when}]), so they sync with the library ---------- */
 function isMarked(id){return !!(nb&&nb.marks&&nb.marks.some(m=>m.p===id));}
 function paintMarks(){for(const[id,v]of views)v.el.classList.toggle('bm',isMarked(id));}
 function setMark(id,on){if(!nb||!id)return;nb.marks=(nb.marks||[]).filter(m=>m.p!==id&&nb.pages.includes(m.p));if(on)nb.marks.push({p:id,t:Date.now()});nb.updated=Date.now();libDirty=true;queueSave(300);paintMarks();updateBar();}
-function marksPop(anchor){const ord=id=>nb.pages.indexOf(id),ms=(nb.marks||[]).filter(m=>ord(m.p)>=0).sort((a,b)=>ord(a.p)-ord(b.p)),has=isMarked(cur),n=ord(cur)+1;
+function marksPop(anchor){const ord=id=>nb.pages.indexOf(id),ms=(nb.marks||[]).filter(m=>ord(m.p)>=0).sort((a,b)=>ord(a.p)-ord(b.p)),has=isMarked(cur),n=ord(cur)+1,nts=(nb.notes||[]).filter(m=>ord(m.p)>=0).sort((a,b)=>ord(a.p)-ord(b.p)||a.r[0][1]-b.r[0][1]);
  const day=t=>new Date(t).toLocaleDateString('en-US',{month:'short',day:'numeric'});
  openPop(anchor,'<h3>Bookmarks</h3><div class="menu"><button data-a="toggle">'+(has?'Remove the bookmark from this page ('+n+')':'Bookmark this page ('+n+')')+'</button><hr></div>'+
-  (ms.length?'<div class="bms">'+ms.map(m=>'<div class="bmrow"><button data-a="go:'+m.p+'"><b>Page '+(ord(m.p)+1)+'</b><span data-s="'+m.p+'"></span><small>Added '+day(m.t)+'</small></button><button class="bmx" data-a="rm:'+m.p+'" aria-label="Remove this bookmark" title="Remove this bookmark">×</button></div>').join('')+'</div>':'<p>No bookmarks yet. Go to a page and tap “Bookmark this page”.</p>'),
+  (ms.length?'<div class="bms">'+ms.map(m=>'<div class="bmrow"><button data-a="go:'+m.p+'"><b>Page '+(ord(m.p)+1)+'</b><span data-s="'+m.p+'"></span><small>Added '+day(m.t)+'</small></button><button class="bmx" data-a="rm:'+m.p+'" aria-label="Remove this bookmark" title="Remove this bookmark">×</button></div>').join('')+'</div>':'<p>No bookmarks yet. Go to a page and tap “Bookmark this page”.</p>')+
+  (nts.length?'<h3 style="margin-top:10px">Notes</h3><div class="bms">'+nts.map(m=>'<div class="bmrow"><button data-a="go:nt:'+m.id+'"><b>Page '+(ord(m.p)+1)+'</b><span>“'+nEsc(m.q.length>70?m.q.slice(0,70)+'…':m.q)+'”</span><span style="color:var(--ink)">'+(m.t?nEsc(m.t.length>120?m.t.slice(0,120)+'…':m.t):'')+((m.k||[]).length?(m.t?' · ':'')+'handwritten note':'')+'</span></button></div>').join('')+'</div>':''),
   a=>{if(a==='toggle'){const on=!isMarked(cur);setMark(cur,on);closePop();toast(on?'Bookmarked page '+n+'.':'Bookmark removed from page '+n+'.');}
+   else if(a.startsWith('go:nt:')){closePop();goNote(a.slice(6));}
    else if(a.startsWith('go:')){closePop();goPage(a.slice(3));}
    else if(a.startsWith('rm:')){setMark(a.slice(3),false);marksPop(anchor);}});
  // the first words of each bookmarked page, so she can tell them apart
@@ -1238,7 +1271,15 @@ selbar.addEventListener('pointerdown',e=>e.preventDefault());selbar.addEventList
 selbar.addEventListener('click',async e=>{const b=e.target.closest('[data-x]'),z=pickedText();if(!b||!z)return;
  if(b.dataset.x==='copy'){try{await navigator.clipboard.writeText(z.text);toast('Copied');}catch(x){toast('Use the Copy option your device shows for the selection.',4000);}}
  else if(b.dataset.x==='read'){const r=window.getSelection().getRangeAt(0),n=r.startContainer,o=r.startOffset;if(rdNat()&&!rdAudio())useSys();selbar.hidden=true;const p=await placeOf(n,o);window.getSelection().removeAllRanges();if(p){if(RD.on)jumpTo(p);else listenFrom(p.pid,p.off);}else listenFrom(z.pid,0);}
+ else if(b.dataset.x==='note'){const v=views.get(z.pid),pg=pages.get(z.pid);if(!v||!pg)return;const sr=v.sheet.getBoundingClientRect(),rows=[];
+  // where the picked words sit on the PDF page, one box per line, in page units (so zoom and added margins do not move them off the words)
+  for(const r of [...window.getSelection().getRangeAt(0).getClientRects()].filter(r=>r.width>1&&r.height>1).sort((a,b)=>a.top-b.top||a.left-b.left)){
+   const x=(r.left-sr.left)/v.S-pg.m[0],y=(r.top-sr.top)/v.S-pg.m[1],w=r.width/v.S,h=r.height/v.S,L=rows[rows.length-1];
+   if(L&&Math.abs((L[1]+L[3]/2)-(y+h/2))<Math.max(L[3],h)*.5){const x2=Math.max(L[0]+L[2],x+w),y2=Math.max(L[1]+L[3],y+h);L[0]=Math.min(L[0],x);L[1]=Math.min(L[1],y);L[2]=x2-L[0];L[3]=y2-L[1];}else rows.push([x,y,w,h]);}
+  if(!rows.length)return;const n={id:uid(),p:z.pid,q:z.text.slice(0,600),r:rows.slice(0,60).map(a=>a.map(k=>Math.round(k*10)/10)),t:'',k:[],at:Date.now()};
+  nb.notes=(nb.notes||[]).concat([n]);saveNotes();selbar.hidden=true;window.getSelection().removeAllRanges();noteLayer(v,pg);openNote(n.id);}
  else{selbar.hidden=true;const pg=pages.get(z.pid);if(pg)sendText(z.text,pg);}});
+pagesEl.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('.ntb');if(b){e.stopPropagation();openNote(b.dataset.n);}},true);
 /* after a sync brings in pages of the notebook that is open, show them without dropping anything being written */
 async function refreshOpen(ids){if(!nb)return;const key=i=>JSON.stringify(i);
  for(const id of ids){if(!pages.has(id))continue;const np=await readPage(id);if(!np)continue;const old=pages.get(id);
@@ -1251,7 +1292,7 @@ async function refreshOpen(ids){if(!nb)return;const key=i=>JSON.stringify(i);
  updateBar();}
 
 /* ---------- Google: lock screen + Drive sync ---------- */
-const APPV=46,CFG=window.QUIRE||{},GSI='https://accounts.google.com/gsi/client';
+const APPV=47,CFG=window.QUIRE||{},GSI='https://accounts.google.com/gsi/client';
 const unlocked=()=>{try{return localStorage.getItem('quire-unlocked')==='1';}catch(e){return false;}};
 function mergeLib(remote){const del=Object.assign({},remote.deleted,lib.deleted),by=new Map();
  for(const b of lib.notebooks)by.set(b.id,b);
