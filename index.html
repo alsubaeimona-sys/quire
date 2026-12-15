@@ -1301,8 +1301,9 @@ function pickedText(){const z=window.getSelection();if(!z||z.isCollapsed||!z.ran
  if(!tl)return null;const text=z.toString().replace(/\s*\n\s*/g,' ').trim();return text?{text,pid:tl.closest('.pg').dataset.id,rect:z.getRangeAt(0).getBoundingClientRect()}:null;}
 document.addEventListener('selectionchange',()=>{clearTimeout(selT);selT=setTimeout(()=>{const z=nb&&T.tool==='seltext'?pickedText():null;if(!z){selbar.hidden=true;return;}
  selbar.hidden=false;
- // the iPad draws its own menu (Copy, Look Up, Translate) right next to the picked words, so Quire's bar keeps away from them: centered, near the bottom when the words are in the top half of the screen, near the top otherwise
- const mid=(z.rect.top+z.rect.bottom)/2,H=window.innerHeight;selbar.style.left=Math.max(8,Math.round((window.innerWidth-selbar.offsetWidth)/2))+'px';selbar.style.top=(mid<H/2?H-150:Math.max(76,Math.round(stage.getBoundingClientRect().top)+12))+'px';},250);});
+ // the iPad draws its own menu (Copy, Look Up, Translate) right next to the picked words, above or below them, about 45 px tall. Quire's bar sits just past where that menu can be: under the words with a gap, or above them when there is no room below
+ const H=window.innerHeight,bh=selbar.offsetHeight||40,GAP=64;let top=z.rect.bottom+GAP;if(top+bh>H-70)top=z.rect.top-GAP-bh;
+ selbar.style.left=clamp(z.rect.left,8,window.innerWidth-selbar.offsetWidth-8)+'px';selbar.style.top=clamp(top,8,H-bh-8)+'px';},250);});
 selbar.addEventListener('pointerdown',e=>e.preventDefault());selbar.addEventListener('mousedown',e=>e.preventDefault());
 selbar.addEventListener('click',async e=>{const b=e.target.closest('[data-x]'),z=pickedText();if(!b||!z)return;
  if(b.dataset.x==='copy'){try{await navigator.clipboard.writeText(z.text);toast('Copied');}catch(x){toast('Use the Copy option your device shows for the selection.',4000);}}
@@ -1328,7 +1329,7 @@ async function refreshOpen(ids){if(!nb)return;const key=i=>JSON.stringify(i);
  updateBar();}
 
 /* ---------- Google: lock screen + Drive sync ---------- */
-const APPV=53,CFG=window.QUIRE||{},GSI='https://accounts.google.com/gsi/client';
+const APPV=54,CFG=window.QUIRE||{},GSI='https://accounts.google.com/gsi/client';
 const unlocked=()=>{try{return localStorage.getItem('quire-unlocked')==='1';}catch(e){return false;}};
 function mergeLib(remote){const del=Object.assign({},remote.deleted,lib.deleted),by=new Map();
  for(const b of lib.notebooks)by.set(b.id,b);
