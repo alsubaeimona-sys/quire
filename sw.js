@@ -1,5 +1,5 @@
 // Quire offline cache. Bump VERSION whenever index.html changes.
-const VERSION = 'quire-v47';
+const VERSION = 'quire-v48';
 const SHELL = ['./', 'index.html', 'config.js', 'manifest.webmanifest', 'icon-180.png', 'icon-512.png', 'pdf.min.js', 'pdf.worker.min.js', 'tts-worker.js', 'kokoro.web.js', 'tts-fast.js', 'ort/ort.wasm.min.mjs', 'ort/ort-wasm-simd-threaded.mjs'];
 const EXTRA = [
   'https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700&family=Figtree:wght@400;500;600&display=swap'
@@ -7,7 +7,7 @@ const EXTRA = [
 self.addEventListener('install', e => {
   e.waitUntil((async () => {
     const c = await caches.open(VERSION);
-    await c.addAll(SHELL);
+    await c.addAll(SHELL.map(u => new Request(u, {cache: 'reload'})));   // always the newest files, never the browser's own 10-minute-old copy
     await Promise.all(EXTRA.map(u => fetch(u, {mode: 'no-cors'}).then(r => c.put(u, r)).catch(() => {})));
     self.skipWaiting();
   })());
@@ -29,7 +29,7 @@ self.addEventListener('fetch', e => {
   e.respondWith((async () => {
     const c = await caches.open(mine && /\/ort\//.test(url.pathname) ? 'voice-runtime' : VERSION);   // the speech engine (14 MB) is kept across app updates
     const hit = await c.match(req, {ignoreSearch: mine});
-    const net = fetch(req).then(r => { if (r && (r.ok || r.type === 'opaque')) c.put(req, r.clone()); return r; }).catch(() => null);
+    const net = fetch(mine ? new Request(req.url, {cache: 'no-cache'}) : req).then(r => { if (r && (r.ok || r.type === 'opaque')) c.put(req, r.clone()); return r; }).catch(() => null);
     return hit || (await net) || new Response('Offline', {status: 503});
   })());
 });

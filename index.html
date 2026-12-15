@@ -122,6 +122,11 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid 
 .ntl i{position:absolute;background:#ffb300;opacity:.3;border-radius:1px}
 .ntl .ntb{position:absolute;pointer-events:auto;width:11px;height:11px;padding:0;border-radius:3px 3px 3px 0;background:#f59e0b;border:.6px solid #b45309;box-shadow:0 .5px 1px rgba(0,0,0,.3)}
 .ntl .ntb::after{content:'';position:absolute;inset:-7px}
+.ntm{display:flex;gap:4px;background:var(--soft);border-radius:10px;padding:3px;margin-bottom:8px;width:300px;max-width:100%;box-sizing:border-box}
+.ntm button{flex:1;padding:7px 0;border-radius:8px;font-size:14px;font-weight:600;color:var(--muted)}
+.ntm button.on{background:var(--chrome);color:var(--ink);box-shadow:0 1px 2px rgba(0,0,0,.15)}
+.ntm button.has::after{content:' •';color:#f59e0b}
+#ntT[hidden],#ntC[hidden],#ntClr[hidden]{display:none}
 .ntq{font-style:italic;max-height:5.6em;overflow:auto}
 #ntT{width:300px;max-width:100%;box-sizing:border-box;padding:9px 11px;border-radius:9px;border:1px solid var(--line);background:#fff;color:#111;font:inherit;font-size:16px;resize:vertical;-webkit-user-select:text;user-select:text}
 #ntC{display:block;width:300px;max-width:100%;height:160px;background:#fffbe6;border:1px solid var(--line);border-radius:9px;touch-action:none}
@@ -282,7 +287,7 @@ const ICON={
 const ico=n=>'<svg viewBox="0 0 24 24"><path d="'+ICON[n]+'"/></svg>';
 
 /* ---------- preferences (per device) ---------- */
-const T={tool:'pen',pen:{k:'fountain',c:'#1b1f3b',w:2.2},hl:{c:'#ffd84d',w:16},er:{mode:'stroke',w:12},sh:{k:'rect'},tape:{c:'#f2b8c6'},finger:false,zoom:1,allPages:false,zlock:false,zx:0,zl:null,scr:{on:'yes'},rd:{r:'1',v:'nat'},mini:{tools:['pen','hl','er','undo'],pos:'tr',colors:false}};
+const T={tool:'pen',pen:{k:'fountain',c:'#1b1f3b',w:2.2},hl:{c:'#ffd84d',w:16},er:{mode:'stroke',w:12},sh:{k:'rect'},tape:{c:'#f2b8c6'},finger:false,zoom:1,allPages:false,zlock:false,zx:0,zl:null,scr:{on:'yes'},rd:{r:'1',v:'nat'},mini:{tools:['pen','hl','er','undo'],pos:'tr',colors:false},ntm:'t'};
 try{const p=JSON.parse(localStorage.getItem('quire-prefs')||'null');if(p)for(const k in T)if(k in p)T[k]=typeof T[k]==='object'?Object.assign(T[k],p[k]):p[k];}catch(e){}
 const savePrefs=()=>{try{localStorage.setItem('quire-prefs',JSON.stringify(T));}catch(e){}};
 
@@ -823,20 +828,24 @@ function noteLayer(v,pg){if(v.nl){v.nl.remove();v.nl=null;}const ns=nb&&nb.notes
  v.sheet.appendChild(d);v.nl=d;}
 function paintNotes(){for(const[id,v]of views){const pg=pages.get(id);if(pg)noteLayer(v,pg);}}
 function openNote(id){const n=nb&&(nb.notes||[]).find(x=>x.id===id);if(!n)return;const anchor=pagesEl.querySelector('.ntb[data-n="'+id+'"]')||bar;
- openPop(anchor,'<h3>Note</h3><p class="ntq">“'+nEsc(n.q.length>160?n.q.slice(0,160)+'…':n.q)+'”</p><textarea id="ntT" rows="3" placeholder="Type your note here">'+nEsc(n.t||'')+'</textarea>'+
-  '<span class="lbl" style="display:block;margin:10px 0 4px">Or write it by hand in this box</span><canvas id="ntC" width="600" height="320"></canvas>'+
-  '<div class="acts" style="margin-top:12px"><button class="btn warn" data-a="del">Delete</button><button class="btn" data-a="clr">Clear writing</button><button class="btn pri" data-a="ok">Done</button></div>',
-  a=>{if(a==='del'){nb.notes=nb.notes.filter(x=>x!==n);saveNotes();closePop();paintNotes();toast('Note deleted.');}
+ openPop(anchor,'<h3>Note</h3><p class="ntq">“'+nEsc(n.q.length>160?n.q.slice(0,160)+'…':n.q)+'”</p><div class="ntm"><button data-a="m:t">Type</button><button data-a="m:h">Handwrite</button></div>'+
+  '<textarea id="ntT" rows="4" placeholder="Type your note here">'+nEsc(n.t||'')+'</textarea><canvas id="ntC" width="600" height="320"></canvas>'+
+  '<div class="acts" style="margin-top:12px"><button class="btn warn" data-a="del">Delete</button><button class="btn" data-a="clr" id="ntClr">Clear writing</button><button class="btn pri" data-a="ok">Done</button></div>',
+  a=>{if(a==='m:t'||a==='m:h'){mode(a.slice(2));T.ntm=a.slice(2);savePrefs();}
+   else if(a==='del'){nb.notes=nb.notes.filter(x=>x!==n);saveNotes();closePop();paintNotes();toast('Note deleted.');}
    else if(a==='clr'){n.k=[];draw();saveNotes();}
    else if(a==='ok'){n.t=ta.value.trim();saveNotes();closePop();}});
  const ta=$('#ntT'),c=$('#ntC'),x=c.getContext('2d');let st=null,tt=0;
+ // one way of writing shows at a time; a dot marks the other one when it already holds something
+ const mode=m=>{const h=m==='h';ta.hidden=h;c.hidden=!h;$('#ntClr').hidden=!h;pop.querySelectorAll('.ntm button').forEach(b=>{const me=b.dataset.a==='m:'+m;b.classList.toggle('on',me);b.classList.toggle('has',!me&&(b.dataset.a==='m:t'?!!ta.value.trim():(n.k||[]).length>0));});};
  const draw=()=>{x.clearRect(0,0,600,320);x.lineWidth=3;x.lineCap=x.lineJoin='round';x.strokeStyle='#1b1f3b';for(const k of n.k||[]){x.beginPath();x.moveTo(k[0],k[1]);if(k.length===2)x.lineTo(k[0]+.1,k[1]);for(let i=2;i<k.length;i+=2)x.lineTo(k[i],k[i+1]);x.stroke();}};
  const at=e=>{const r=c.getBoundingClientRect();return[Math.round((e.clientX-r.left)*600/r.width),Math.round((e.clientY-r.top)*320/r.height)];};
  c.addEventListener('pointerdown',e=>{e.preventDefault();try{c.setPointerCapture(e.pointerId);}catch(_){}st=at(e);n.k=n.k||[];n.k.push(st);draw();});
  c.addEventListener('pointermove',e=>{if(!st)return;e.preventDefault();const p=at(e),L=st.length;if(Math.abs(p[0]-st[L-2])+Math.abs(p[1]-st[L-1])<2)return;st.push(p[0],p[1]);draw();});
  const up=()=>{if(!st)return;st=null;saveNotes();};c.addEventListener('pointerup',up);c.addEventListener('pointercancel',up);
  c.addEventListener('touchstart',e=>e.preventDefault(),{passive:false});c.addEventListener('touchmove',e=>e.preventDefault(),{passive:false});
- ta.addEventListener('input',()=>{clearTimeout(tt);tt=setTimeout(()=>{n.t=ta.value.trim();saveNotes();},400);});draw();}
+ ta.addEventListener('input',()=>{clearTimeout(tt);tt=setTimeout(()=>{n.t=ta.value.trim();saveNotes();},400);});draw();
+ mode((n.k||[]).length&&!n.t?'h':n.t?'t':(T.ntm==='h'?'h':'t'));}
 function goNote(id){const n=(nb.notes||[]).find(x=>x.id===id);if(!n)return;goPage(n.p);setTimeout(()=>{const b=pagesEl.querySelector('.ntb[data-n="'+id+'"]');if(b){const r=b.getBoundingClientRect(),sr=stage.getBoundingClientRect();stage.scrollTop+=r.top-sr.top-140;}setTimeout(()=>openNote(id),120);},80);}
 /* ---------- bookmarks: kept on the notebook (nb.marks = [{p: page id, t: when}]), so they sync with the library ---------- */
 function isMarked(id){return !!(nb&&nb.marks&&nb.marks.some(m=>m.p===id));}
@@ -1292,7 +1301,7 @@ async function refreshOpen(ids){if(!nb)return;const key=i=>JSON.stringify(i);
  updateBar();}
 
 /* ---------- Google: lock screen + Drive sync ---------- */
-const APPV=47,CFG=window.QUIRE||{},GSI='https://accounts.google.com/gsi/client';
+const APPV=48,CFG=window.QUIRE||{},GSI='https://accounts.google.com/gsi/client';
 const unlocked=()=>{try{return localStorage.getItem('quire-unlocked')==='1';}catch(e){return false;}};
 function mergeLib(remote){const del=Object.assign({},remote.deleted,lib.deleted),by=new Map();
  for(const b of lib.notebooks)by.set(b.id,b);
