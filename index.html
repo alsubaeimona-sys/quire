@@ -122,14 +122,21 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid 
 .ntl i{position:absolute;background:#ffb300;opacity:.3;border-radius:1px}
 .ntl .ntb{position:absolute;pointer-events:auto;width:11px;height:11px;padding:0;border-radius:3px 3px 3px 0;background:#f59e0b;border:.6px solid #b45309;box-shadow:0 .5px 1px rgba(0,0,0,.3)}
 .ntl .ntb::after{content:'';position:absolute;inset:-7px}
-.ntm{display:flex;gap:4px;background:var(--soft);border-radius:10px;padding:3px;margin-bottom:8px;width:300px;max-width:100%;box-sizing:border-box}
+.ntm{display:flex;gap:4px;background:var(--soft);border-radius:10px;padding:3px;margin-bottom:8px;box-sizing:border-box;flex:none}
+#npanel{position:fixed;right:0;bottom:0;z-index:20;box-sizing:border-box;background:var(--chrome);border-left:1px solid var(--line);box-shadow:var(--shadow);display:flex;flex-direction:column;padding:10px 14px max(12px,env(safe-area-inset-bottom,0px))}
+#npanel[hidden]{display:none}
+#npanel .nph{display:flex;align-items:center;justify-content:space-between;flex:none}#npanel h3{margin:0;font-family:var(--display);font-size:17px}#npanel .nph .tb{font-size:24px}
+#npanel .ntq{margin:2px 0 10px;color:var(--muted);font-size:13px;line-height:1.4;flex:none}
+#npanel .npb{flex:1;min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch;border-radius:9px}
+#npanel .acts{flex:none;margin-top:10px}
+#editor.withnote #stage{margin-right:var(--npw,0px)}
 .ntm button{flex:1;padding:7px 0;border-radius:8px;font-size:14px;font-weight:600;color:var(--muted)}
 .ntm button.on{background:var(--chrome);color:var(--ink);box-shadow:0 1px 2px rgba(0,0,0,.15)}
 .ntm button.has::after{content:' •';color:#f59e0b}
 #ntT[hidden],#ntC[hidden],#ntClr[hidden]{display:none}
 .ntq{font-style:italic;max-height:5.6em;overflow:auto}
-#ntT{width:300px;max-width:100%;box-sizing:border-box;padding:9px 11px;border-radius:9px;border:1px solid var(--line);background:#fff;color:#111;font:inherit;font-size:16px;resize:vertical;-webkit-user-select:text;user-select:text}
-#ntC{display:block;width:300px;max-width:100%;height:160px;background:#fffbe6;border:1px solid var(--line);border-radius:9px;touch-action:none}
+#ntT{width:100%;height:100%;min-height:160px;box-sizing:border-box;padding:9px 11px;border-radius:9px;border:1px solid var(--line);background:#fff;color:#111;font:inherit;font-size:16px;resize:none;-webkit-user-select:text;user-select:text}
+#ntC{display:block;width:100%;aspect-ratio:600/1400;background:#fffbe6 repeating-linear-gradient(#fffbe6 0 31px,#efe6bd 31px 32px);border:1px solid var(--line);border-radius:9px;touch-action:none}
 .bms{display:flex;flex-direction:column;gap:2px;width:300px;max-width:100%}
 .bmrow{display:flex;align-items:stretch;gap:2px}
 .bmrow button[data-a^="go:"]{flex:1;min-width:0;text-align:left;padding:8px 10px;border-radius:8px;display:flex;flex-direction:column;gap:2px}
@@ -251,6 +258,7 @@ body.playing #toast{bottom:calc(84px + env(safe-area-inset-bottom,0px))}
   <div id="modal" hidden></div>
   <div id="toast" hidden></div>
   <div id="mini" hidden></div>
+  <div id="npanel" hidden></div>
   <div id="selbar" hidden><button data-x="copy">Copy</button><button data-x="note">Add a note</button><button data-x="send">Send to notebook</button><button data-x="read">Listen from here</button></div>
   <button id="here" hidden>&#9654;&nbsp; Listen from here</button>
   <div id="player" hidden><button data-p="back" aria-label="Back one sentence"></button><button data-p="play" class="pp" aria-label="Pause"></button><button data-p="fwd" aria-label="Forward one sentence"></button><button data-p="spd" aria-label="Speed">1x</button><span id="pinfo"></span><button data-p="stop" aria-label="Stop listening"></button></div>
@@ -287,7 +295,7 @@ const ICON={
 const ico=n=>'<svg viewBox="0 0 24 24"><path d="'+ICON[n]+'"/></svg>';
 
 /* ---------- preferences (per device) ---------- */
-const T={tool:'pen',pen:{k:'fountain',c:'#1b1f3b',w:2.2},hl:{c:'#ffd84d',w:16},er:{mode:'stroke',w:12},sh:{k:'rect'},tape:{c:'#f2b8c6'},finger:false,zoom:1,allPages:false,zlock:false,zx:0,zl:null,scr:{on:'yes'},rd:{r:'1',v:'nat'},mini:{tools:['pen','hl','er','undo'],pos:'tr',colors:false},ntm:'t'};
+const T={tool:'pen',pen:{k:'fountain',c:'#1b1f3b',w:2.2},hl:{c:'#ffd84d',w:16},er:{mode:'stroke',w:12},sh:{k:'rect'},tape:{c:'#f2b8c6'},finger:false,zoom:1,allPages:false,zlock:false,zx:0,zl:null,nz:{},scr:{on:'yes'},rd:{r:'1',v:'nat'},mini:{tools:['pen','hl','er','undo'],pos:'tr',colors:false},ntm:'t'};
 try{const p=JSON.parse(localStorage.getItem('quire-prefs')||'null');if(p)for(const k in T)if(k in p)T[k]=typeof T[k]==='object'?Object.assign(T[k],p[k]):p[k];}catch(e){}
 const savePrefs=()=>{try{localStorage.setItem('quire-prefs',JSON.stringify(T));}catch(e){}};
 
@@ -461,17 +469,19 @@ function buildViews(){
 let relayT=0;
 function relayout(){computeFit();for(const[id,v]of views){const pg=pages.get(id);if(pg)layoutPage(v,pg);}lockX();placeSelMenu();clearTimeout(relayT);relayT=setTimeout(()=>{for(const[id,v]of views){const pg=pages.get(id);if(pg&&v.live)alloc(v,pg);}},160);}
 function setZoom(z,fx,fy,force){if(T.zlock&&!force)return;z=clamp(z,.4,4);const r=stage.getBoundingClientRect(),ox=(fx==null?r.width/2:fx-r.left),oy=(fy==null?r.height/2:fy-r.top),k=z/T.zoom;
- const sl=(stage.scrollLeft+ox)*k-ox,st=(stage.scrollTop+oy)*k-oy;T.zoom=z;relayout();stage.scrollLeft=sl;stage.scrollTop=st;updateBar();savePrefs();}
+ const sl=(stage.scrollLeft+ox)*k-ox,st=(stage.scrollTop+oy)*k-oy;T.zoom=z;relayout();stage.scrollLeft=sl;stage.scrollTop=st;updateBar();remZoom();savePrefs();}
 function findCur(){const r=stage.getBoundingClientRect(),mid=r.top+r.height/2;let best=null,bd=1e9;for(const[id,v]of views){const b=v.el.getBoundingClientRect(),d=mid<b.top?b.top-mid:mid>b.bottom?mid-b.bottom:0;if(d<bd){bd=d;best=id;}}if(best&&best!==cur){cur=best;updateBar();}}
 /* locked: the zoom stays as it is and the page keeps its sideways place; only up and down moves.
    The pages are shifted with CSS (--lx) and the overflow is clipped, so there is nothing sideways left to scroll (snapping scrollLeft back made the page shake on iPad).
    T.zl = where the sheet's left edge sits, as a share of the sheet's width (negative when the left margin is cut off). */
+/* each notebook remembers its own zoom and lock on this device (T.nz); a notebook with nothing remembered opens at page width, unlocked */
+function remZoom(){if(!nb)return;T.nz=T.nz||{};delete T.nz[nb.id];T.nz[nb.id]={z:T.zoom,k:!!T.zlock,l:T.zl};const ks=Object.keys(T.nz);if(ks.length>400)delete T.nz[ks[0]];}
 function sheetLeft(){const v=views.values().next().value;if(!v)return null;const sr=stage.getBoundingClientRect(),r=v.sheet.getBoundingClientRect();return r.width?{l:r.left-sr.left,w:r.width}:null;}
 function lockX(){const ed=$('#editor');
  if(!T.zlock){ed.classList.remove('lockz');pagesEl.style.removeProperty('--lx');return;}
  if(T.zl==null){ed.classList.remove('lockz');pagesEl.style.removeProperty('--lx');const m=stage.scrollWidth-stage.clientWidth;stage.scrollLeft=m>0?clamp(T.zx||0,0,1)*m:0;const a=sheetLeft();if(!a)return;T.zl=a.l/a.w;savePrefs();}
  ed.classList.add('lockz');pagesEl.style.setProperty('--lx','0px');stage.scrollLeft=0;const a=sheetLeft();if(a)pagesEl.style.setProperty('--lx',Math.round(T.zl*a.w-a.l)+'px');}
-function setLock(on){const a=sheetLeft();T.zlock=on;if(on){T.zl=a?a.l/a.w:0;lockX();}else{lockX();const b=sheetLeft();if(a&&b)stage.scrollLeft+=b.l-a.l;}savePrefs();updateBar();}
+function setLock(on){const a=sheetLeft();T.zlock=on;if(on){T.zl=a?a.l/a.w:0;lockX();}else{lockX();const b=sheetLeft();if(a&&b)stage.scrollLeft+=b.l-a.l;}remZoom();savePrefs();updateBar();}
 let scT=0;stage.addEventListener('scroll',()=>{if(scT)return;scT=setTimeout(()=>{scT=0;findCur();},120);},{passive:true});
 window.addEventListener('resize',()=>{if(nb)relayout();});
 function goPage(id){const v=views.get(id);if(v){stage.scrollTop=v.el.offsetTop-30;cur=id;updateBar();}}
@@ -827,25 +837,40 @@ function noteLayer(v,pg){if(v.nl){v.nl.remove();v.nl=null;}const ns=nb&&nb.notes
  d.innerHTML=ns.map(n=>n.r.map(a=>'<i style="left:'+a[0]+'px;top:'+a[1]+'px;width:'+a[2]+'px;height:'+a[3]+'px"></i>').join('')+(a=>'<button class="ntb" data-n="'+n.id+'" aria-label="Open this note" style="left:'+(a[0]+a[2]+1)+'px;top:'+(a[1]-2)+'px"></button>')(n.r[n.r.length-1])).join('');
  v.sheet.appendChild(d);v.nl=d;}
 function paintNotes(){for(const[id,v]of views){const pg=pages.get(id);if(pg)noteLayer(v,pg);}}
-function openNote(id){const n=nb&&(nb.notes||[]).find(x=>x.id===id);if(!n)return;const anchor=pagesEl.querySelector('.ntb[data-n="'+id+'"]')||bar;
- openPop(anchor,'<h3>Note</h3><p class="ntq">“'+nEsc(n.q.length>160?n.q.slice(0,160)+'…':n.q)+'”</p><div class="ntm"><button data-a="m:t">Type</button><button data-a="m:h">Handwrite</button></div>'+
-  '<textarea id="ntT" rows="4" placeholder="Type your note here">'+nEsc(n.t||'')+'</textarea><canvas id="ntC" width="600" height="320"></canvas>'+
-  '<div class="acts" style="margin-top:12px"><button class="btn warn" data-a="del">Delete</button><button class="btn" data-a="clr" id="ntClr">Clear writing</button><button class="btn pri" data-a="ok">Done</button></div>',
-  a=>{if(a==='m:t'||a==='m:h'){mode(a.slice(2));T.ntm=a.slice(2);savePrefs();}
-   else if(a==='del'){nb.notes=nb.notes.filter(x=>x!==n);saveNotes();closePop();paintNotes();toast('Note deleted.');}
+/* the note opens as a panel down the right side; the page moves over to make room, so the words stay readable next to it */
+const npanel=$('#npanel');let noteOpen=null,noteT=0;
+function keepPlace(fn){const v=views.get(cur),f=v&&v.el.offsetHeight?(stage.scrollTop-v.el.offsetTop)/v.el.offsetHeight:null;fn();if(f!=null)stage.scrollTop=v.el.offsetTop+f*v.el.offsetHeight;}
+function notePlace(){if(!noteOpen)return;const ed=$('#editor'),W=window.innerWidth,over=W<700,w=over?Math.min(W,420):clamp(Math.round(W*.4),340,480);
+ npanel.style.width=w+'px';npanel.style.top=Math.round(stage.getBoundingClientRect().top)+'px';ed.style.setProperty('--npw',over?'0px':w+'px');}
+function closeNote(){if(!noteOpen)return;clearTimeout(noteT);const n=noteOpen,ta=$('#ntT');if(ta&&nb&&(nb.notes||[]).includes(n)){n.t=ta.value.trim();saveNotes();}
+ noteOpen=null;npanel.hidden=true;npanel.innerHTML='';npanel.onclick=null;const ed=$('#editor');if(nb&&views.size)keepPlace(()=>{ed.classList.remove('withnote');relayout();});else ed.classList.remove('withnote');}
+function openNote(id){const n=nb&&(nb.notes||[]).find(x=>x.id===id);if(!n)return;if(noteOpen)closeNote();closePop();noteOpen=n;const CW=600,CH=1400;
+ npanel.innerHTML='<div class="nph"><h3>Note</h3><button class="tb" data-a="x" aria-label="Close the note" title="Close">×</button></div><p class="ntq">“'+nEsc(n.q.length>220?n.q.slice(0,220)+'…':n.q)+'”</p>'+
+  '<div class="ntm"><button data-a="m:t">Type</button><button data-a="m:h">Handwrite</button></div>'+
+  '<div class="npb"><textarea id="ntT" placeholder="Type your note here">'+nEsc(n.t||'')+'</textarea><canvas id="ntC" width="'+CW*2+'" height="'+CH*2+'"></canvas></div>'+
+  '<div class="acts"><button class="btn warn" data-a="del">Delete</button><button class="btn" data-a="clr" id="ntClr">Clear writing</button><button class="btn pri" data-a="ok">Save</button></div>';
+ npanel.hidden=false;const ed=$('#editor');keepPlace(()=>{ed.classList.add('withnote');notePlace();relayout();});
+ const tag=pagesEl.querySelector('.ntb[data-n="'+id+'"]');if(tag){const r=tag.getBoundingClientRect(),sr=stage.getBoundingClientRect();if(r.top<sr.top+40||r.bottom>sr.bottom-40)stage.scrollTop+=r.top-sr.top-140;}
+ npanel.onclick=e=>{const b=e.target.closest('[data-a]');if(!b)return;const a=b.dataset.a;
+   if(a==='m:t'||a==='m:h'){mode(a.slice(2));T.ntm=a.slice(2);savePrefs();}
+   else if(a==='del'){nb.notes=nb.notes.filter(x=>x!==n);saveNotes();closeNote();paintNotes();toast('Note deleted.');}
    else if(a==='clr'){n.k=[];draw();saveNotes();}
-   else if(a==='ok'){n.t=ta.value.trim();saveNotes();closePop();}});
- const ta=$('#ntT'),c=$('#ntC'),x=c.getContext('2d');let st=null,tt=0;
+   else if(a==='ok'){closeNote();toast('Note saved.');}
+   else if(a==='x')closeNote();};
+ const ta=$('#ntT'),c=$('#ntC'),x=c.getContext('2d');let st=null;x.scale(2,2);
  // one way of writing shows at a time; a dot marks the other one when it already holds something
- const mode=m=>{const h=m==='h';ta.hidden=h;c.hidden=!h;$('#ntClr').hidden=!h;pop.querySelectorAll('.ntm button').forEach(b=>{const me=b.dataset.a==='m:'+m;b.classList.toggle('on',me);b.classList.toggle('has',!me&&(b.dataset.a==='m:t'?!!ta.value.trim():(n.k||[]).length>0));});};
- const draw=()=>{x.clearRect(0,0,600,320);x.lineWidth=3;x.lineCap=x.lineJoin='round';x.strokeStyle='#1b1f3b';for(const k of n.k||[]){x.beginPath();x.moveTo(k[0],k[1]);if(k.length===2)x.lineTo(k[0]+.1,k[1]);for(let i=2;i<k.length;i+=2)x.lineTo(k[i],k[i+1]);x.stroke();}};
- const at=e=>{const r=c.getBoundingClientRect();return[Math.round((e.clientX-r.left)*600/r.width),Math.round((e.clientY-r.top)*320/r.height)];};
- c.addEventListener('pointerdown',e=>{e.preventDefault();try{c.setPointerCapture(e.pointerId);}catch(_){}st=at(e);n.k=n.k||[];n.k.push(st);draw();});
+ const mode=m=>{const h=m==='h';ta.hidden=h;c.hidden=!h;$('#ntClr').hidden=!h;c.style.touchAction=T.finger?'none':'pan-y';npanel.querySelectorAll('.ntm button').forEach(b=>{const me=b.dataset.a==='m:'+m;b.classList.toggle('on',me);b.classList.toggle('has',!me&&(b.dataset.a==='m:t'?!!ta.value.trim():(n.k||[]).length>0));});};
+ const draw=()=>{x.clearRect(0,0,CW,CH);x.lineWidth=2.6;x.lineCap=x.lineJoin='round';x.strokeStyle='#1b1f3b';for(const k of n.k||[]){x.beginPath();x.moveTo(k[0],k[1]);if(k.length===2)x.lineTo(k[0]+.1,k[1]);for(let i=2;i<k.length;i+=2)x.lineTo(k[i],k[i+1]);x.stroke();}};
+ const at=e=>{const r=c.getBoundingClientRect();return[Math.round((e.clientX-r.left)*CW/r.width),Math.round((e.clientY-r.top)*CH/r.height)];};
+ // the Pencil (or a mouse) always writes; a finger scrolls the note, unless "Draw with a finger" is on
+ const writes=e=>e.pointerType!=='touch'||T.finger;
+ c.addEventListener('pointerdown',e=>{if(!writes(e))return;e.preventDefault();try{c.setPointerCapture(e.pointerId);}catch(_){}st=at(e);n.k=n.k||[];n.k.push(st);draw();});
  c.addEventListener('pointermove',e=>{if(!st)return;e.preventDefault();const p=at(e),L=st.length;if(Math.abs(p[0]-st[L-2])+Math.abs(p[1]-st[L-1])<2)return;st.push(p[0],p[1]);draw();});
  const up=()=>{if(!st)return;st=null;saveNotes();};c.addEventListener('pointerup',up);c.addEventListener('pointercancel',up);
- c.addEventListener('touchstart',e=>e.preventDefault(),{passive:false});c.addEventListener('touchmove',e=>e.preventDefault(),{passive:false});
- ta.addEventListener('input',()=>{clearTimeout(tt);tt=setTimeout(()=>{n.t=ta.value.trim();saveNotes();},400);});draw();
+ const stop=e=>{const t=e.touches&&e.touches[0];if(T.finger||(t&&t.touchType==='stylus'))e.preventDefault();};c.addEventListener('touchstart',stop,{passive:false});c.addEventListener('touchmove',stop,{passive:false});
+ ta.addEventListener('input',()=>{clearTimeout(noteT);noteT=setTimeout(()=>{n.t=ta.value.trim();saveNotes();},400);});draw();
  mode((n.k||[]).length&&!n.t?'h':n.t?'t':(T.ntm==='h'?'h':'t'));}
+window.addEventListener('resize',()=>{if(noteOpen)notePlace();});
 function goNote(id){const n=(nb.notes||[]).find(x=>x.id===id);if(!n)return;goPage(n.p);setTimeout(()=>{const b=pagesEl.querySelector('.ntb[data-n="'+id+'"]');if(b){const r=b.getBoundingClientRect(),sr=stage.getBoundingClientRect();stage.scrollTop+=r.top-sr.top-140;}setTimeout(()=>openNote(id),120);},80);}
 /* ---------- bookmarks: kept on the notebook (nb.marks = [{p: page id, t: when}]), so they sync with the library ---------- */
 function isMarked(id){return !!(nb&&nb.marks&&nb.marks.some(m=>m.p===id));}
@@ -1025,8 +1050,8 @@ async function openNotebook(id){const b=lib.notebooks.find(x=>x.id===id);if(!b)r
  try{let done=0;const q=b.pages.slice(),work=async()=>{while(q.length){const pid=q.shift();const pg=await readPage(pid);pages.set(pid,pg||blankFor(b,pid));say('Page '+(++done)+' of '+b.pages.length);}};
   await Promise.all([work(),work(),work(),work(),work(),work()]);if(b.m)for(const q of pages.values())q.m=b.m.slice();}
  catch(e){unbusy();toast('Could not open the notebook. Check your connection and try again.',5000);return;}
- nb=b;cur=b.pages[0];unbusy();$('#library').hidden=true;$('#editor').hidden=false;updateBar();updateOpts();buildViews();stage.scrollTop=0;stage.scrollLeft=0;}
-async function closeNotebook(quiet){hideRuler();stopRead();hitQ='';sGen++;if(focusOn)setFocus(false);commitText();clearSel();clearTimeout(saveTimer);await flush();if(nbTouched&&nb)await makeCover(nb);nbTouched=false;io.disconnect();views.clear();pagesEl.textContent='';nb=null;$('#editor').hidden=true;$('#library').hidden=false;if(Sync.stale){Sync.stale=false;await loadLib();}renderLib();if(quiet)return;if(Sync.valid())Sync.run();else if(Sync.on())Sync.silent();}
+ nb=b;cur=b.pages[0];unbusy();{const q=T.nz&&T.nz[b.id];if(q&&q.z){T.zoom=clamp(+q.z||1,.4,4);T.zlock=!!q.k;T.zl=q.l==null?null:+q.l;if(T.zlock&&T.zl==null)T.zl=0;}else{T.zoom=1;T.zlock=false;T.zl=null;}}$('#library').hidden=true;$('#editor').hidden=false;updateBar();updateOpts();buildViews();stage.scrollTop=0;stage.scrollLeft=0;}
+async function closeNotebook(quiet){closeNote();hideRuler();stopRead();hitQ='';sGen++;if(focusOn)setFocus(false);commitText();clearSel();clearTimeout(saveTimer);await flush();if(nbTouched&&nb)await makeCover(nb);nbTouched=false;io.disconnect();views.clear();pagesEl.textContent='';nb=null;$('#editor').hidden=true;$('#library').hidden=false;if(Sync.stale){Sync.stale=false;await loadLib();}renderLib();if(quiet)return;if(Sync.valid())Sync.run();else if(Sync.on())Sync.silent();}
 
 /* ---------- PDFs: kept as one file, each page drawn from it when needed ---------- */
 const PDFS=new Map(),RAST=new Map();let pdfLib=null,rq=[],rbusy=false,thumbRedraw=null;
@@ -1300,7 +1325,7 @@ async function refreshOpen(ids){if(!nb)return;const key=i=>JSON.stringify(i);
  updateBar();}
 
 /* ---------- Google: lock screen + Drive sync ---------- */
-const APPV=49,CFG=window.QUIRE||{},GSI='https://accounts.google.com/gsi/client';
+const APPV=50,CFG=window.QUIRE||{},GSI='https://accounts.google.com/gsi/client';
 const unlocked=()=>{try{return localStorage.getItem('quire-unlocked')==='1';}catch(e){return false;}};
 function mergeLib(remote){const del=Object.assign({},remote.deleted,lib.deleted),by=new Map();
  for(const b of lib.notebooks)by.set(b.id,b);
