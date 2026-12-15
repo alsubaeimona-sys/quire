@@ -397,12 +397,16 @@ const SM=new WeakMap();
 function smoothInk(it,live){const p=it.p,n=p.length/3;if(!live){const c=SM.get(it);if(c&&c.n===n)return c;}
  const X=[],Y=[],Q=[];for(let i=0;i<n;i++){const x=p[i*3]/10,y=p[i*3+1]/10,m=X.length;let same=false;for(let k=m-1;k>=0&&k>=m-5;k--)if(Math.abs(X[k]-x)<.46&&Math.abs(Y[k]-y)<.46){same=true;break;}if(!same){X.push(x);Y.push(y);Q.push(p[i*3+2]/100);}}
  const ex=p[n*3-3]/10,ey=p[n*3-2]/10,m=X.length;if(m>1&&Math.hypot(ex-X[m-1],ey-Y[m-1])>.2&&Math.hypot(ex-X[m-1],ey-Y[m-1])<2){X.push(ex);Y.push(ey);Q.push(p[n*3-1]/100);}
- let x=[X[0]],y=[Y[0]],q=[Q[0]];const at=(A,i)=>A[i<0?0:i>=A.length?A.length-1:i];
- for(let i=0;i<X.length-1;i++){const d=Math.hypot(X[i+1]-X[i],Y[i+1]-Y[i]),c=Math.max(1,Math.min(60,Math.round(d/.6)));   // even steps along a curve through the points
+ if(live&&live.x!=null){const k=X.length-1,d=Math.hypot(live.x-X[k],live.y-Y[k]);if(d>.05&&d<12){X.push(live.x);Y.push(live.y);Q.push(Q[k]);}}   // while writing, the line always ends exactly at the pen
+ const z=it.z||1.2,far=clamp(.3/z,.07,.25),ds=clamp(.72/z,.25,.6);let x=[X[0]],y=[Y[0]],q=[Q[0]];const at=(A,i)=>A[i<0?0:i>=A.length?A.length-1:i];
+ for(let i=0;i<X.length-1;i++){const d=Math.hypot(X[i+1]-X[i],Y[i+1]-Y[i]),c=Math.max(1,Math.min(60,Math.round(d/ds)));   // even steps along a curve through the points
   for(let k=1;k<=c;k++){const t=k/c,t2=t*t,t3=t2*t,f=A=>.5*(2*A[i]+(A[i+1]-at(A,i-1))*t+(2*at(A,i-1)-5*A[i]+4*A[i+1]-at(A,i+2))*t2+(3*A[i]-at(A,i-1)-3*A[i+1]+at(A,i+2))*t3);x.push(f(X));y.push(f(Y));q.push(Q[i]+(Q[i+1]-Q[i])*t);}}
- const L=x.length;for(let r=0;r<SMOOTH;r++){let a=x[0],b=y[0],c=q[0];for(let i=1;i<L-1;i++){const u=x[i],v=y[i],w=q[i];x[i]=(a+2*u+x[i+1])/4;y[i]=(b+2*v+y[i+1])/4;q[i]=(c+2*w+q[i+1])/4;a=u;b=v;c=w;}}
+ // Take the wobble out without pulling the curve in: each averaging pass is followed by one that pushes back out, and no point may end
+ // farther than `far` from where the pen really was (v59 drifted up to 0.84 pt on tight curves, and she could see it).
+ const L=x.length,rx=x.slice(),ry=y.slice(),pass=(A,l)=>{let a=A[0];for(let i=1;i<L-1;i++){const u=A[i];A[i]=(1-l)*u+l*(a+A[i+1])/2;a=u;}};
+ for(let r=0;r<8;r++){pass(x,.5);pass(y,.5);pass(x,-.53);pass(y,-.53);if(r<4)pass(q,.5);}
+ for(let i=1;i<L-1;i++){const dx=x[i]-rx[i],dy=y[i]-ry[i],d=Math.hypot(dx,dy);if(d>far){x[i]=rx[i]+dx*far/d;y[i]=ry[i]+dy*far/d;}}
  const o={x,y,q,n};if(!live)SM.set(it,o);return o;}
-const SMOOTH=5;
 function drawStroke(ctx,it,dark,live){
  const n=it.p.length/3;if(!n)return;ctx.lineCap='round';ctx.lineJoin='round';ctx.strokeStyle=ctx.fillStyle=it.c;const{x,y,q}=smoothInk(it,live),L=x.length;
  if(it.k==='hl'||it.k==='ball'){
@@ -665,7 +669,7 @@ function onDown(e){
  if(tool!=='lasso')clearSel();
  if(tool==='pen'||tool==='hl'||tool==='laser'){
   const it=tool==='pen'?{t:'s',k:T.pen.k,c:T.pen.c,w:T.pen.w,p:[]}:tool==='hl'?{t:'s',k:'hl',c:T.hl.c,w:T.hl.w,p:[]}:{t:'s',k:'ball',c:'#ff2d2d',w:3,p:[]};
-  act={type:tool==='laser'?'laser':'draw',pid,id:e.pointerId,item:it,pr:.5,drawn:1};if(tool!=='laser')act.rule=ruleFor(e);addPt(act,e,v,pg);liveStroke();}
+  it.z=Math.round(v.S*100)/100;act={type:tool==='laser'?'laser':'draw',pid,id:e.pointerId,item:it,pr:.5,drawn:1};if(tool!=='laser')act.rule=ruleFor(e);addPt(act,e,v,pg);liveStroke();}
  else if(tool==='er'){act={type:'erase',pid,id:e.pointerId,last:q,pushed:false};eraseMove(q);}
  else if(tool==='sh'||tool==='tape'){act={type:'shape',pid,id:e.pointerId,start:q,item:tool==='sh'?{t:'sh',k:T.sh.k,x1:q.x,y1:q.y,x2:q.x,y2:q.y,c:T.pen.c,w:T.pen.w}:{t:'tp',x1:q.x,y1:q.y,x2:q.x,y2:q.y,c:T.tape.c,w:20,open:false}};}
  else if(tool==='tx'){act={type:'text',pid,id:e.pointerId,start:q};}
@@ -679,7 +683,7 @@ function onDown(e){
 }
 function liveStroke(){const a=act,v=views.get(a.pid),pg=pages.get(a.pid),it=a.item;if(!v.live)return;const dark=(PAPERS[pg.paper]||PAPERS.white).dark;
  if(a.type==='laser'){const c=clearOver(v);c.save();c.shadowColor='#ff2d2d';c.shadowBlur=10*v.k;drawStroke(c,it,dark,true);c.restore();return;}
- drawStroke(clearOver(v),it,dark,true);}
+ drawStroke(clearOver(v),it,dark,a.tip||true);}
 function eraseMove(q){const a=act,pg=pages.get(a.pid),v=views.get(a.pid);const before=pg.items;
  if(eraseStep(pg,a.last,q)){if(!a.pushed){const s=snap(pg);s.items=before.slice();undo.push(s);redo.length=0;a.pushed=true;updateBar();}render(a.pid);}
  a.last=q;const c=clearOver(v);c.strokeStyle='rgba(120,130,140,.9)';c.lineWidth=1/v.S;c.beginPath();c.arc(q.x,q.y,T.er.w/2,0,7);c.stroke();}
@@ -687,7 +691,7 @@ function onMove(e){
  if(touchTap&&e.pointerType==='touch'&&Math.hypot(e.clientX-touchTap.x,e.clientY-touchTap.y)>8)clearTimeout(holdT);
  if(!act||e.pointerId!==act.id)return;const a=act,v=views.get(a.pid),pg=pages.get(a.pid);if(!v||!pg)return;
  if(a.type==='draw'||a.type==='laser'){const evs=e.getCoalescedEvents?e.getCoalescedEvents():null;if(evs&&evs.length){const old=a.batch||[],b=evs.map(ce=>ce.clientX+','+ce.clientY);let i=0;while(i<b.length&&old.includes(b[i]))i++;   // the iPad starts each batch with the end of the last one; skip those (by place: their times can be equal)
-  for(;i<evs.length;i++)addPt(a,evs[i],v,pg);a.batch=b;}else addPt(a,e,v,pg);liveStroke();return;}
+  for(;i<evs.length;i++)addPt(a,evs[i],v,pg);a.batch=b;}else addPt(a,e,v,pg);a.tip=a.rule?null:toPage(e,v,pg);liveStroke();return;}
  const q=toPage(e,v,pg);
  if(a.type==='erase')eraseMove(q);
  else if(a.type==='shape'){a.item.x2=q.x;a.item.y2=q.y;const c=clearOver(v);if(a.item.t==='tp')drawTape(c,a.item);else drawShape(c,a.item);}
@@ -1491,7 +1495,7 @@ async function refreshOpen(ids){if(!nb)return;const key=i=>JSON.stringify(i);
  updateBar();}
 
 /* ---------- Google: lock screen + Drive sync ---------- */
-const APPV=60,CFG=window.QUIRE||{},GSI='https://accounts.google.com/gsi/client';
+const APPV=61,CFG=window.QUIRE||{},GSI='https://accounts.google.com/gsi/client';
 const unlocked=()=>{try{return localStorage.getItem('quire-unlocked')==='1';}catch(e){return false;}};
 function mergeLib(remote){const del=Object.assign({},remote.deleted,lib.deleted),by=new Map();
  for(const b of lib.notebooks)by.set(b.id,b);
