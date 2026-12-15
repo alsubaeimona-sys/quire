@@ -116,6 +116,13 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid 
 .menu button{text-align:left;padding:10px 12px;border-radius:8px}
 .menu button:active,.menu button:hover{background:var(--soft)}
 .menu hr{border:0;border-top:1px solid var(--line);margin:6px 0;width:100%}
+.bms{display:flex;flex-direction:column;gap:2px;width:300px;max-width:100%}
+.bmrow{display:flex;align-items:stretch;gap:2px}
+.bmrow button[data-a^="go:"]{flex:1;min-width:0;text-align:left;padding:8px 10px;border-radius:8px;display:flex;flex-direction:column;gap:2px}
+.bmrow button:active,.bmrow button:hover{background:var(--soft)}
+.bmrow b{font-size:14px}.bmrow span{font-size:12.5px;line-height:1.35;color:var(--muted);white-space:normal}.bmrow span:empty{display:none}.bmrow small{font-size:11px;color:var(--muted)}
+.bmx{width:36px;border-radius:8px;font-size:18px;color:var(--muted);flex:none}
+.pg.bm::before{content:'';position:absolute;top:-5px;right:22px;width:20px;height:34px;background:#d6453d;clip-path:polygon(0 0,100% 0,100% 100%,50% 76%,0 100%);z-index:3;pointer-events:none;filter:drop-shadow(0 1px 1px rgba(0,0,0,.25))}
 .thumbs{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
 .thumbs button{display:flex;flex-direction:column;align-items:center;gap:4px;font-size:12px;color:var(--muted)}
 .thumbs canvas{width:92px;border:1px solid var(--line);border-radius:3px;background:#fff}
@@ -262,14 +269,13 @@ const ICON={
  lasso:'M12 4c5 0 9 2.5 9 6s-4 6-9 6-9-2.5-9-6 4-6 9-6zM7 15.5c0 3 3 2.5 3 5.500',sh:'M3 13h8v8H3zM16 3l5 8H11zM17.500 13.500a4 4 0 100 8 4 4 0 000-8z',
  tx:'M5 6V4h14v2M12 4v16M9 20h6',img:'M4 5h16v14H4zM4 16l5-5 4 4 3-3 4 4M15.500 9.500h.01',tape:'M3 9l12-5 6 11-12 5zM8 7l6 11',
  laser:'M4 20L13 11M16 4v3M20 8h-3M19 5l-2 2',clip:'M6 2v16h16M2 6h16v16',seltext:'M8 4h2a2 2 0 012 2 2 2 0 012-2h2M8 20h2a2 2 0 002-2 2 2 0 002 2h2M12 6v12M10 12h4',focus:'M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5',margins:'M3 3h18v18H3zM8 3v18M16 3v18',pages:'M8 3h11v14H8zM5 7v14h11',ruler:'M2 8h20v8H2zM6 8v3M10 8v4M14 8v3M18 8v4',listen:'M4 9.500v5h3.500L12 18V6L7.500 9.500zM15.500 9a4.200 4.200 0 010 6M18 6.500a8 8 0 010 11',search:'M10.500 4a6.500 6.500 0 100 13 6.500 6.500 0 000-13zM15.500 15.500L20 20',
- more:'M5 12h.01M12 12h.01M19 12h.01',finger:'M9 11V5a1.500 1.500 0 013 0v5l5 1.200a2 2 0 011.500 2.200L18 19a2 2 0 01-2 2h-4.500a3 3 0 01-2.400-1.200L5 14.500a1.400 1.400 0 012.200-1.700L9 14.500'};
+ marks:'M7 4h10v16l-5-4-5 4V4z',more:'M5 12h.01M12 12h.01M19 12h.01',finger:'M9 11V5a1.500 1.500 0 013 0v5l5 1.200a2 2 0 011.500 2.200L18 19a2 2 0 01-2 2h-4.500a3 3 0 01-2.400-1.200L5 14.500a1.400 1.400 0 012.200-1.700L9 14.500'};
 const ico=n=>'<svg viewBox="0 0 24 24"><path d="'+ICON[n]+'"/></svg>';
 
 /* ---------- preferences (per device) ---------- */
-const T={tool:'pen',pen:{k:'fountain',c:'#1b1f3b',w:2.2},hl:{c:'#ffd84d',w:16},er:{mode:'stroke',w:12},sh:{k:'rect'},tape:{c:'#f2b8c6'},finger:false,zoom:1,allPages:false,zlock:false,scr:{on:'yes'},rd:{r:'1',v:'nat'},mini:{tools:['pen','hl','er','undo'],pos:'tr',colors:false}};
+const T={tool:'pen',pen:{k:'fountain',c:'#1b1f3b',w:2.2},hl:{c:'#ffd84d',w:16},er:{mode:'stroke',w:12},sh:{k:'rect'},tape:{c:'#f2b8c6'},finger:false,zoom:1,allPages:false,zlock:false,zx:0,scr:{on:'yes'},rd:{r:'1',v:'nat'},mini:{tools:['pen','hl','er','undo'],pos:'tr',colors:false}};
 try{const p=JSON.parse(localStorage.getItem('quire-prefs')||'null');if(p)for(const k in T)if(k in p)T[k]=typeof T[k]==='object'?Object.assign(T[k],p[k]):p[k];}catch(e){}
 const savePrefs=()=>{try{localStorage.setItem('quire-prefs',JSON.stringify(T));}catch(e){}};
-if(T.zlock)T.zoom=1;
 
 /* ---------- storage: the viewer's private space in this page's database, or this device ---------- */
 const Store={mode:'boot',col:null,assets:null,downloads:null,idb:null,mem:new Map(),
@@ -437,13 +443,15 @@ function buildViews(){
   const el=document.createElement('div');el.className='pg';el.dataset.id=id;
   el.innerHTML='<div class="sheet"><canvas class="base"></canvas><canvas class="over"></canvas></div><div class="pgno">Page '+(i+1)+' of '+nb.pages.length+'</div>';
   const v={el,sheet:el.querySelector('.sheet'),base:el.querySelector('.base'),over:el.querySelector('.over'),live:false};
-  views.set(id,v);layoutPage(v,pg);pagesEl.appendChild(el);io.observe(el);});}
+  views.set(id,v);layoutPage(v,pg);pagesEl.appendChild(el);io.observe(el);});paintMarks();lockX();}
 let relayT=0;
-function relayout(){computeFit();for(const[id,v]of views){const pg=pages.get(id);if(pg)layoutPage(v,pg);}placeSelMenu();clearTimeout(relayT);relayT=setTimeout(()=>{for(const[id,v]of views){const pg=pages.get(id);if(pg&&v.live)alloc(v,pg);}},160);}
+function relayout(){computeFit();for(const[id,v]of views){const pg=pages.get(id);if(pg)layoutPage(v,pg);}lockX();placeSelMenu();clearTimeout(relayT);relayT=setTimeout(()=>{for(const[id,v]of views){const pg=pages.get(id);if(pg&&v.live)alloc(v,pg);}},160);}
 function setZoom(z,fx,fy,force){if(T.zlock&&!force)return;z=clamp(z,.4,4);const r=stage.getBoundingClientRect(),ox=(fx==null?r.width/2:fx-r.left),oy=(fy==null?r.height/2:fy-r.top),k=z/T.zoom;
  const sl=(stage.scrollLeft+ox)*k-ox,st=(stage.scrollTop+oy)*k-oy;T.zoom=z;relayout();stage.scrollLeft=sl;stage.scrollTop=st;updateBar();savePrefs();}
 function findCur(){const r=stage.getBoundingClientRect(),mid=r.top+r.height/2;let best=null,bd=1e9;for(const[id,v]of views){const b=v.el.getBoundingClientRect(),d=mid<b.top?b.top-mid:mid>b.bottom?mid-b.bottom:0;if(d<bd){bd=d;best=id;}}if(best&&best!==cur){cur=best;updateBar();}}
-let scT=0;stage.addEventListener('scroll',()=>{if(scT)return;scT=setTimeout(()=>{scT=0;findCur();},120);},{passive:true});
+/* locked: the zoom stays as it is and the page keeps its sideways place (T.zx = how far across, 0 to 1); only up and down moves */
+function lockX(){if(!T.zlock)return;const m=stage.scrollWidth-stage.clientWidth,x=m>0?Math.round(clamp(T.zx||0,0,1)*m):0;if(Math.abs(stage.scrollLeft-x)>1)stage.scrollLeft=x;}
+let scT=0;stage.addEventListener('scroll',()=>{lockX();if(scT)return;scT=setTimeout(()=>{scT=0;findCur();},120);},{passive:true});
 window.addEventListener('resize',()=>{if(nb)relayout();});
 function goPage(id){const v=views.get(id);if(v){stage.scrollTop=v.el.offsetTop-30;cur=id;updateBar();}}
 
@@ -724,19 +732,19 @@ function updateBar(){if(!nb)return;if(T.tool==='laser'||T.tool==='tape')T.tool='
  bar.innerHTML=tbtn('back','back','Back to notebooks')+'<span id="nbTitle"></span><span class="sep"></span>'+
   tbtn('undo','undo','Undo',false,!undo.length)+tbtn('redo','redo','Redo',false,!redo.length)+'<span class="sep"></span>'+
   TOOLS.map(t=>tbtn('tool:'+t[0],t[0],t[1],T.tool===t[0])).join('')+'<span class="grow"></span><button id="status" data-b="sync" title="Sync status. Tap to sync now."></button>'+
-  tbtn('search','search','Search for a word in this notebook')+'<button class="tb wide" data-b="margins" title="Margins">'+ico('margins')+'Margins</button>'+
+  tbtn('marks','marks','Bookmarks',isMarked(cur))+tbtn('search','search','Search for a word in this notebook')+'<button class="tb wide" data-b="margins" title="Margins">'+ico('margins')+'Margins</button>'+
   '<button class="tb wide" data-b="pages" title="Pages">'+ico('pages')+(n||1)+' / '+nb.pages.length+'</button>'+
-  '<button class="tb wide" data-b="zoom" title="Zoom">'+(T.zlock?'Fits, locked':Math.round(T.zoom*100)+'%')+'</button>'+
+  '<button class="tb wide" data-b="zoom" title="Zoom">'+(Math.round(T.zoom*100)+'%'+(T.zlock?', locked':''))+'</button>'+
   tbtn('ruler','ruler','Ruler: draw next to its edge for a straight line',R.on)+tbtn('finger','finger',T.finger?'Finger draws (on). Two fingers scroll and zoom.':'Draw with a finger (off). Pencil always draws.',T.finger)+
   tbtn('focus','focus','Full screen with a small toolbar')+tbtn('more','more','Page and paper options');
  $('#nbTitle').textContent=nb.title;setStatus(dirty.size||libDirty||flushing?'saving':'saved');
  $('#editor').classList.toggle('finger',T.finger);$('#editor').classList.toggle('lockz',!!T.zlock);$('#editor').classList.toggle('zoomed',T.zoom>1.01);$('#editor').classList.toggle('seltext',T.tool==='seltext');syncText();
  const mini=$('#mini'),mc=T.mini;if(!mc.lis){mc.lis=1;if(!mc.tools.includes('listen'))mc.tools.push('listen');savePrefs();}   // show the new Listen button once; she can untick it after
  mini.hidden=!focusOn;mini.className=mc.pos;$('#editor').classList.toggle('minitop',focusOn&&(mc.pos==='tr'||mc.pos==='tl'));
- if(focusOn)mini.innerHTML=MINI.filter(x=>mc.tools.includes(x[0])).map(x=>x[0]==='undo'||x[0]==='redo'?tbtn(x[0],x[0],x[1],false,!(x[0]==='undo'?undo:redo).length):x[0]==='margins'||x[0]==='pages'||x[0]==='search'?tbtn(x[0],x[0],x[1]):x[0]==='ruler'?tbtn('ruler','ruler',x[1],R.on):x[0]==='listen'?tbtn('listen','listen',RD.on?'Stop listening':x[1],RD.on):tbtn('tool:'+x[0],x[0],x[1],T.tool===x[0])).join('')+
+ if(focusOn)mini.innerHTML=MINI.filter(x=>mc.tools.includes(x[0])).map(x=>x[0]==='undo'||x[0]==='redo'?tbtn(x[0],x[0],x[1],false,!(x[0]==='undo'?undo:redo).length):x[0]==='marks'?tbtn('marks','marks',x[1],isMarked(cur)):x[0]==='margins'||x[0]==='pages'||x[0]==='search'?tbtn(x[0],x[0],x[1]):x[0]==='ruler'?tbtn('ruler','ruler',x[1],R.on):x[0]==='listen'?tbtn('listen','listen',RD.on?'Stop listening':x[1],RD.on):tbtn('tool:'+x[0],x[0],x[1],T.tool===x[0])).join('')+
   (mc.colors?PEN_COLORS.slice(0,5).map(c=>'<button class="sw'+(c===(T.tool==='hl'?T.hl.c:T.pen.c)?' on':'')+'" style="background:'+c+'" data-mc="'+c+'" aria-label="Color '+c+'"></button>').join(''):'')+
   '<span class="msep"></span>'+tbtn('minicfg','more','Choose what this toolbar shows')+tbtn('focus','focus','Leave full screen');}
-const MINI=[['pen','Pen'],['hl','Highlighter'],['er','Eraser'],['lasso','Lasso'],['sh','Shapes'],['tx','Text box'],['clip','Clip to a notebook'],['seltext','Select text'],['listen','Listen from this page'],['undo','Undo'],['redo','Redo'],['ruler','Ruler'],['search','Search'],['margins','Margins'],['pages','Pages']];
+const MINI=[['pen','Pen'],['hl','Highlighter'],['er','Eraser'],['lasso','Lasso'],['sh','Shapes'],['tx','Text box'],['clip','Clip to a notebook'],['seltext','Select text'],['listen','Listen from this page'],['undo','Undo'],['redo','Redo'],['ruler','Ruler'],['search','Search'],['marks','Bookmarks'],['margins','Margins'],['pages','Pages']];
 async function miniConfig(){const mc=T.mini,POS=[['tr','Top right'],['tl','Top left'],['br','Bottom right'],['bl','Bottom left'],['rv','Right side, stacked'],['lv','Left side, stacked']];
  const r=await ask('<h2>Full-screen toolbar</h2><p>Pick what the small toolbar shows and where it sits.</p><div class="pick two">'+MINI.map(x=>'<label><input type="checkbox" name="t_'+x[0]+'"'+(mc.tools.includes(x[0])?' checked':'')+'><span>'+x[1]+'</span></label>').join('')+
   '<label><input type="checkbox" name="colors"'+(mc.colors?' checked':'')+'><span>Five pen colors</span></label></div><label>Where it sits</label><div class="pick two">'+POS.map(x=>'<label><input type="radio" name="pos" value="'+x[0]+'"'+(mc.pos===x[0]?' checked':'')+'><span>'+x[1]+'</span></label>').join('')+
@@ -770,11 +778,12 @@ const barClick=e=>{const b=e.target.closest('[data-b]');if(!b)return;const a=b.d
  else if(a==='back')closeNotebook();
  else if(a==='finger'){T.finger=!T.finger;savePrefs();updateBar();toast(T.finger?'Finger draws. Use two fingers to scroll and zoom.':'Finger scrolls. Pencil or mouse draws.');}
  else if(a==='margins')marginsPop(b);
- else if(a==='zoom')openPop(b,'<div class="menu"><button data-a="lock">'+(T.zlock?'✓ ':'')+'Lock at page width (no sideways movement)</button><hr><button data-a="1">Fit the page width</button><button data-a="0.75">75%</button><button data-a="1.5">150%</button><button data-a="2">200%</button><button data-a="3">300%</button></div>',z=>{closePop();
-  if(z==='lock'){T.zlock=!T.zlock;if(T.zlock){setZoom(1,null,null,true);stage.scrollLeft=0;}savePrefs();updateBar();toast(T.zlock?'Locked. The page fills the width and only moves up and down.':'Unlocked. Pinch with two fingers to zoom.');}
+ else if(a==='zoom')openPop(b,'<div class="menu"><button data-a="lock">'+(T.zlock?'✓ Locked at '+Math.round(T.zoom*100)+'%. Tap to unlock':'Lock here, at '+Math.round(T.zoom*100)+'% (only up and down)')+'</button><hr><button data-a="1">Fit the page width</button><button data-a="0.75">75%</button><button data-a="1.5">150%</button><button data-a="2">200%</button><button data-a="3">300%</button></div>',z=>{closePop();
+  if(z==='lock'){T.zlock=!T.zlock;if(T.zlock){const m=stage.scrollWidth-stage.clientWidth;T.zx=m>0?stage.scrollLeft/m:0;}savePrefs();updateBar();toast(T.zlock?'Locked at '+Math.round(T.zoom*100)+'%. The page only moves up and down. To lock a different size or part, unlock, set it, and lock again.':'Unlocked. Pinch with two fingers to zoom.',5000);}
   else if(z==='1'){T.zlock=false;setZoom(1,null,null,true);stage.scrollLeft=0;}
   else{T.zlock=false;setZoom(+z);}});
  else if(a==='pages')pagesPop(b);
+ else if(a==='marks')marksPop(b);
  else if(a==='ruler')toggleRuler();
  else if(a==='search')searchPop(b);
  else if(a==='listen'){if(RD.on)stopRead();else speakPage();}
@@ -789,6 +798,19 @@ function newPage(like){return{id:uid(),nb:nb.id,tpl:like?like.tpl:nb.tpl,paper:l
 function afterStructure(go){libDirty=true;undo=undo.filter(u=>pages.has(u.pid));redo.length=0;clearSel();buildViews();updateBar();queueSave();if(go)requestAnimationFrame(()=>goPage(go));}
 function pagesPop(anchor){const ids=nb.pages;openPop(anchor,'<h3>Pages</h3><div class="thumbs">'+ids.map((id,i)=>'<button data-a="'+id+'" class="'+(id===cur?'cur':'')+'"><canvas data-t="'+id+'"></canvas>'+(i+1)+'</button>').join('')+'</div>',id=>{closePop();goPage(id);});
  thumbRedraw=()=>pop.querySelectorAll('canvas[data-t]').forEach(c=>{const pg=pages.get(c.dataset.t);if(!pg)return;const tw=pg.m[0]+pg.w+pg.m[2],th=pg.m[1]+pg.h+pg.m[3],k=184/tw;c.width=184;c.height=Math.round(th*k);const x=c.getContext('2d');x.setTransform(k,0,0,k,pg.m[0]*k,pg.m[1]*k);drawPaper(x,pg);drawItems(x,pg,pg.items);});thumbRedraw();}
+/* ---------- bookmarks: kept on the notebook (nb.marks = [{p: page id, t: when}]), so they sync with the library ---------- */
+function isMarked(id){return !!(nb&&nb.marks&&nb.marks.some(m=>m.p===id));}
+function paintMarks(){for(const[id,v]of views)v.el.classList.toggle('bm',isMarked(id));}
+function setMark(id,on){if(!nb||!id)return;nb.marks=(nb.marks||[]).filter(m=>m.p!==id&&nb.pages.includes(m.p));if(on)nb.marks.push({p:id,t:Date.now()});nb.updated=Date.now();libDirty=true;queueSave(300);paintMarks();updateBar();}
+function marksPop(anchor){const ord=id=>nb.pages.indexOf(id),ms=(nb.marks||[]).filter(m=>ord(m.p)>=0).sort((a,b)=>ord(a.p)-ord(b.p)),has=isMarked(cur),n=ord(cur)+1;
+ const day=t=>new Date(t).toLocaleDateString('en-US',{month:'short',day:'numeric'});
+ openPop(anchor,'<h3>Bookmarks</h3><div class="menu"><button data-a="toggle">'+(has?'Remove the bookmark from this page ('+n+')':'Bookmark this page ('+n+')')+'</button><hr></div>'+
+  (ms.length?'<div class="bms">'+ms.map(m=>'<div class="bmrow"><button data-a="go:'+m.p+'"><b>Page '+(ord(m.p)+1)+'</b><span data-s="'+m.p+'"></span><small>Added '+day(m.t)+'</small></button><button class="bmx" data-a="rm:'+m.p+'" aria-label="Remove this bookmark" title="Remove this bookmark">×</button></div>').join('')+'</div>':'<p>No bookmarks yet. Go to a page and tap “Bookmark this page”.</p>'),
+  a=>{if(a==='toggle'){const on=!isMarked(cur);setMark(cur,on);closePop();toast(on?'Bookmarked page '+n+'.':'Bookmark removed from page '+n+'.');}
+   else if(a.startsWith('go:')){closePop();goPage(a.slice(3));}
+   else if(a.startsWith('rm:')){setMark(a.slice(3),false);marksPop(anchor);}});
+ // the first words of each bookmarked page, so she can tell them apart
+ pop.querySelectorAll('span[data-s]').forEach(async el=>{const pg=pages.get(el.dataset.s);if(!pg)return;try{const d=await readData(pg),t=((d.typed||'')+' '+(d.str||'')).replace(/\s+/g,' ').trim();if(el.isConnected)el.textContent=t?t.slice(0,90)+(t.length>90?'…':''):'';}catch(e){}});}
 function morePop(anchor){const pg=pages.get(cur);if(!pg)return;const i=nb.pages.indexOf(cur);
  openPop(anchor,'<div class="menu"><button data-a="add">Add a page below</button><button data-a="dup">Duplicate this page</button>'+
   (i>0?'<button data-a="up">Move page up</button>':'')+(i<nb.pages.length-1?'<button data-a="down">Move page down</button>':'')+
@@ -1220,7 +1242,7 @@ async function refreshOpen(ids){if(!nb)return;const key=i=>JSON.stringify(i);
  updateBar();}
 
 /* ---------- Google: lock screen + Drive sync ---------- */
-const APPV=44,CFG=window.QUIRE||{},GSI='https://accounts.google.com/gsi/client';
+const APPV=45,CFG=window.QUIRE||{},GSI='https://accounts.google.com/gsi/client';
 const unlocked=()=>{try{return localStorage.getItem('quire-unlocked')==='1';}catch(e){return false;}};
 function mergeLib(remote){const del=Object.assign({},remote.deleted,lib.deleted),by=new Map();
  for(const b of lib.notebooks)by.set(b.id,b);
