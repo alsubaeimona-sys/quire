@@ -447,10 +447,10 @@ function drawPaper(ctx,pg){
   ctx.strokeStyle=P.dark?'#c3ccd2':'#3d4452';ctx.lineWidth=1.1;ctx.lineCap='round';ctx.beginPath();ctx.moveTo(W/2,28);ctx.lineTo(W/2,H-28);ctx.stroke();}   // her paper habit: one long line down the middle
  if(tp==='hours'||tp==='hoursgrid')drawHours(ctx,pg,P);}
 // copied from her paper planner: seven days across, a gray band of day names, an all-day box, then 8 to 22. She asked for squares instead of dotted hour lines: one square is half an hour tall, four squares make a day.
-function drawHours(ctx,pg,P){const W=pg.w,H=pg.h,L=26,Rt=W-14,cw=(Rt-L)/7,ink=P.dark?'#aab4bb':'#6b7773',bar=P.dark?'#4a555c':'#a9ada9',day=P.dark?'#66737c':'#a9aea6',F='Figtree,-apple-system,BlinkMacSystemFont,sans-serif',top=44,bh=19,head=top+bh,g=cw/4,u=(H-22-head)/36,allday=head+4*u,bot=H-22;
+function drawHours(ctx,pg,P){const W=pg.w,H=pg.h,L=26,Rt=W-14,cw=(Rt-L)/7,ink=P.dark?'#aab4bb':'#6b7773',bar=P.dark?'#4a555c':'#a9ada9',day=P.dark?'#66737c':'#a9aea6',F='Figtree,-apple-system,BlinkMacSystemFont,sans-serif',bh=19,g=cw/4,u=(H-85)/36,allday=63+4*u,head=allday-5*u,top=head-bh,bot=H-22;   // the hour rows stay exactly where they were when the page still had a "Week of" line, so older notes keep their place
  const ln=(x1,y1,x2,y2,c,w)=>{ctx.beginPath();ctx.moveTo(x1,y1);ctx.lineTo(x2,y2);ctx.strokeStyle=c;ctx.lineWidth=w;ctx.stroke();};
- ctx.save();ctx.textBaseline='alphabetic';ctx.font='600 13px '+F;ctx.fillStyle=ink;ctx.fillText('Week of',L,28);ln(L+ctx.measureText('Week of').width+8,29,L+cw*3,29,ink,.7);
- for(let i=1;i<28;i++)if(i%4)ln(L+i*g,head,L+i*g,bot,P.rule,.6);for(let i=1;i<36;i++)if(i!==4)ln(L,head+i*u,Rt,head+i*u,P.rule,.6);
+ ctx.save();ctx.textBaseline='alphabetic';
+ for(let i=1;i<28;i++)if(i%4)ln(L+i*g,head,L+i*g,bot,P.rule,.6);for(let i=1;i<37;i++)if(i!==5)ln(L,head+i*u,Rt,head+i*u,P.rule,.6);
  for(let i=0;i<=7;i++)ln(L+i*cw,head,L+i*cw,bot,day,.8);
  ctx.fillStyle=bar;ctx.fillRect(L,top,Rt-L,bh);ctx.font='600 9.5px '+F;ctx.fillStyle=P.dark?'#eef2f4':'#ffffff';['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday'].forEach((d,i)=>ctx.fillText(d,L+i*cw+6,top+13));
  ln(L,allday,Rt,allday,ink,.9);ln(L,bot,Rt,bot,ink,.9);ctx.textAlign='center';ctx.font='600 6px '+F;
@@ -1495,7 +1495,7 @@ async function refreshOpen(ids){if(!nb)return;const key=i=>JSON.stringify(i);
  updateBar();}
 
 /* ---------- Google: lock screen + Drive sync ---------- */
-const APPV=61,CFG=window.QUIRE||{},GSI='https://accounts.google.com/gsi/client';
+const APPV=62,CFG=window.QUIRE||{},GSI='https://accounts.google.com/gsi/client';
 const unlocked=()=>{try{return localStorage.getItem('quire-unlocked')==='1';}catch(e){return false;}};
 function mergeLib(remote){const del=Object.assign({},remote.deleted,lib.deleted),by=new Map();
  for(const b of lib.notebooks)by.set(b.id,b);
