@@ -395,17 +395,21 @@ const strokeW=(it,pr)=>it.k==='fountain'?it.w*(.45+1.1*pr):it.k==='brush'?it.w*(
 // Older writing has the iPad's repeated points in it (the line stepped backward every few points); those are dropped here too.
 const SM=new WeakMap();
 function smoothInk(it,live){const p=it.p,n=p.length/3;if(!live){const c=SM.get(it);if(c&&c.n===n)return c;}
- const X=[],Y=[],Q=[];for(let i=0;i<n;i++){const x=p[i*3]/10,y=p[i*3+1]/10,m=X.length;let same=false;for(let k=m-1;k>=0&&k>=m-5;k--)if(Math.abs(X[k]-x)<.46&&Math.abs(Y[k]-y)<.46){same=true;break;}if(!same){X.push(x);Y.push(y);Q.push(p[i*3+2]/100);}}
- const ex=p[n*3-3]/10,ey=p[n*3-2]/10,m=X.length;if(m>1&&Math.hypot(ex-X[m-1],ey-Y[m-1])>.2&&Math.hypot(ex-X[m-1],ey-Y[m-1])<2){X.push(ex);Y.push(ey);Q.push(p[n*3-1]/100);}
+ // The iPad reports the pen rounded to half a screen pixel, so a slanted line arrives as a tiny staircase. The pen was really somewhere
+ // inside each little square: draw the line that bends the least while staying inside them (h = the square, in page units).
+ // v59 only averaged (smooth, but drifted off the pen); v61 hugged the readings (true, but drew the stairs, which looked shaky).
+ const z=it.z||1.2,h=.35/z,near=it.z?.06/z:.46,back=it.z?1:5;
+ const X=[],Y=[],Q=[];for(let i=0;i<n;i++){const x=p[i*3]/10,y=p[i*3+1]/10,m=X.length;let same=false;for(let k=m-1;k>=0&&k>=m-back;k--)if(Math.abs(X[k]-x)<near&&Math.abs(Y[k]-y)<near){same=true;break;}if(!same){X.push(x);Y.push(y);Q.push(p[i*3+2]/100);}}
+ const ex=p[n*3-3]/10,ey=p[n*3-2]/10;let m=X.length;if(m>1&&Math.hypot(ex-X[m-1],ey-Y[m-1])>.2&&Math.hypot(ex-X[m-1],ey-Y[m-1])<2){X.push(ex);Y.push(ey);Q.push(p[n*3-1]/100);}
  if(live&&live.x!=null){const k=X.length-1,d=Math.hypot(live.x-X[k],live.y-Y[k]);if(d>.05&&d<12){X.push(live.x);Y.push(live.y);Q.push(Q[k]);}}   // while writing, the line always ends exactly at the pen
- const z=it.z||1.2,far=clamp(.3/z,.07,.25),ds=clamp(.72/z,.25,.6);let x=[X[0]],y=[Y[0]],q=[Q[0]];const at=(A,i)=>A[i<0?0:i>=A.length?A.length-1:i];
- for(let i=0;i<X.length-1;i++){const d=Math.hypot(X[i+1]-X[i],Y[i+1]-Y[i]),c=Math.max(1,Math.min(60,Math.round(d/ds)));   // even steps along a curve through the points
+ m=X.length;if(m>2){const ease=A=>{const M=A.slice(),c=new Float64Array(m+2);
+   for(let r=0;r<90;r++){for(let i=1;i<m-1;i++)c[i+1]=A[i-1]-2*A[i]+A[i+1];c[1]=c[m]=0;c[0]=c[m+1]=0;
+    for(let i=1;i<m-1;i++){const v=A[i]-.11*(c[i]-2*c[i+1]+c[i+2]);A[i]=v<M[i]-h?M[i]-h:v>M[i]+h?M[i]+h:v;}}
+   for(let r=0,g=h*1.4;r<2;r++){let a=A[0];for(let i=1;i<m-1;i++){const u=A[i],v=.75*u+.125*(a+A[i+1]);a=u;A[i]=v<M[i]-g?M[i]-g:v>M[i]+g?M[i]+g:v;}}};
+  ease(X);ease(Y);for(let r=0;r<6;r++){let a=Q[0];for(let i=1;i<m-1;i++){const u=Q[i];Q[i]=.5*u+.25*(a+Q[i+1]);a=u;}}}
+ const ds=clamp(.72/z,.18,.6),x=[X[0]],y=[Y[0]],q=[Q[0]],at=(A,i)=>A[i<0?0:i>=m?m-1:i];
+ for(let i=0;i<m-1;i++){const d=Math.hypot(X[i+1]-X[i],Y[i+1]-Y[i]),c=Math.max(1,Math.min(60,Math.round(d/ds)));   // even steps along a curve through the eased points
   for(let k=1;k<=c;k++){const t=k/c,t2=t*t,t3=t2*t,f=A=>.5*(2*A[i]+(A[i+1]-at(A,i-1))*t+(2*at(A,i-1)-5*A[i]+4*A[i+1]-at(A,i+2))*t2+(3*A[i]-at(A,i-1)-3*A[i+1]+at(A,i+2))*t3);x.push(f(X));y.push(f(Y));q.push(Q[i]+(Q[i+1]-Q[i])*t);}}
- // Take the wobble out without pulling the curve in: each averaging pass is followed by one that pushes back out, and no point may end
- // farther than `far` from where the pen really was (v59 drifted up to 0.84 pt on tight curves, and she could see it).
- const L=x.length,rx=x.slice(),ry=y.slice(),pass=(A,l)=>{let a=A[0];for(let i=1;i<L-1;i++){const u=A[i];A[i]=(1-l)*u+l*(a+A[i+1])/2;a=u;}};
- for(let r=0;r<8;r++){pass(x,.5);pass(y,.5);pass(x,-.53);pass(y,-.53);if(r<4)pass(q,.5);}
- for(let i=1;i<L-1;i++){const dx=x[i]-rx[i],dy=y[i]-ry[i],d=Math.hypot(dx,dy);if(d>far){x[i]=rx[i]+dx*far/d;y[i]=ry[i]+dy*far/d;}}
  const o={x,y,q,n};if(!live)SM.set(it,o);return o;}
 function drawStroke(ctx,it,dark,live){
  const n=it.p.length/3;if(!n)return;ctx.lineCap='round';ctx.lineJoin='round';ctx.strokeStyle=ctx.fillStyle=it.c;const{x,y,q}=smoothInk(it,live),L=x.length;
@@ -601,7 +605,7 @@ function commitText(){if(!editing)return;const e=editing;editing=null;const pg=p
 /* ---------- pointer input ---------- */
 function toPage(e,v,pg){const r=v.over.getBoundingClientRect();return{x:(e.clientX-r.left)/v.S-pg.m[0],y:(e.clientY-r.top)/v.S-pg.m[1]};}
 function addPt(a,e,v,pg){if(a.rule)e=ruleSnap(a.rule,e);const q=toPage(e,v,pg),p=a.item.p,n=p.length;let pr;
- if(n){const d=Math.hypot(q.x-p[n-3]/10,q.y-p[n-2]/10);if(d<.3)return;
+ if(n){const d=Math.hypot(q.x-p[n-3]/10,q.y-p[n-2]/10);if(d<.3/v.S)return;
   if(e.pointerType==='pen'&&e.pressure>0)pr=e.pressure;else pr=clamp(.9-d*v.S/22,.25,.9);pr=a.pr*.65+pr*.35;}
  else pr=(e.pointerType==='pen'&&e.pressure>0)?e.pressure:.5;
  a.pr=pr;p.push(Math.round(q.x*100)/10,Math.round(q.y*100)/10,Math.round(pr*100));}
@@ -1502,7 +1506,7 @@ async function refreshOpen(ids){if(!nb)return;const key=i=>JSON.stringify(i);
  updateBar();}
 
 /* ---------- Google: lock screen + Drive sync ---------- */
-const APPV=64,CFG=window.QUIRE||{},GSI='https://accounts.google.com/gsi/client';
+const APPV=65,CFG=window.QUIRE||{},GSI='https://accounts.google.com/gsi/client';
 const unlocked=()=>{try{return localStorage.getItem('quire-unlocked')==='1';}catch(e){return false;}};
 function mergeLib(remote){const del=Object.assign({},remote.deleted,lib.deleted),by=new Map();
  for(const b of lib.notebooks)by.set(b.id,b);
