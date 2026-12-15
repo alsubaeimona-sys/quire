@@ -391,15 +391,27 @@ function bbox(it){let b=BB.get(it);if(b)return b;
 function getImg(src){let im=IMG.get(src);if(!im){im=new Image();im.ok=false;im.onload=()=>{im.ok=true;renderAllSoon();};IMG.set(src,im);
   if(src.startsWith('data:')||Store.mode==='cloud')im.src=imgUrl(src);else Store.get('i'+src).then(r=>{if(r.exists)im.src=r.data.d;}).catch(()=>{});}return im.ok?im:null;}
 const strokeW=(it,pr)=>it.k==='fountain'?it.w*(.45+1.1*pr):it.k==='brush'?it.w*(.2+.3*pr+2.3*pr*pr):it.w;
-function drawStroke(ctx,it,dark,from){
- const p=it.p,n=p.length/3;if(!n)return;ctx.lineCap='round';ctx.lineJoin='round';ctx.strokeStyle=ctx.fillStyle=it.c;
+// The line that is drawn is not the raw pen points but a smooth curve through them (the raw points stay saved as they are).
+// Older writing has the iPad's repeated points in it (the line stepped backward every few points); those are dropped here too.
+const SM=new WeakMap();
+function smoothInk(it,live){const p=it.p,n=p.length/3;if(!live){const c=SM.get(it);if(c&&c.n===n)return c;}
+ const X=[],Y=[],Q=[];for(let i=0;i<n;i++){const x=p[i*3]/10,y=p[i*3+1]/10,m=X.length;let same=false;for(let k=m-1;k>=0&&k>=m-5;k--)if(Math.abs(X[k]-x)<.46&&Math.abs(Y[k]-y)<.46){same=true;break;}if(!same){X.push(x);Y.push(y);Q.push(p[i*3+2]/100);}}
+ const ex=p[n*3-3]/10,ey=p[n*3-2]/10,m=X.length;if(m>1&&Math.hypot(ex-X[m-1],ey-Y[m-1])>.2&&Math.hypot(ex-X[m-1],ey-Y[m-1])<2){X.push(ex);Y.push(ey);Q.push(p[n*3-1]/100);}
+ let x=[X[0]],y=[Y[0]],q=[Q[0]];const at=(A,i)=>A[i<0?0:i>=A.length?A.length-1:i];
+ for(let i=0;i<X.length-1;i++){const d=Math.hypot(X[i+1]-X[i],Y[i+1]-Y[i]),c=Math.max(1,Math.min(60,Math.round(d/.6)));   // even steps along a curve through the points
+  for(let k=1;k<=c;k++){const t=k/c,t2=t*t,t3=t2*t,f=A=>.5*(2*A[i]+(A[i+1]-at(A,i-1))*t+(2*at(A,i-1)-5*A[i]+4*A[i+1]-at(A,i+2))*t2+(3*A[i]-at(A,i-1)-3*A[i+1]+at(A,i+2))*t3);x.push(f(X));y.push(f(Y));q.push(Q[i]+(Q[i+1]-Q[i])*t);}}
+ const L=x.length;for(let r=0;r<SMOOTH;r++){let a=x[0],b=y[0],c=q[0];for(let i=1;i<L-1;i++){const u=x[i],v=y[i],w=q[i];x[i]=(a+2*u+x[i+1])/4;y[i]=(b+2*v+y[i+1])/4;q[i]=(c+2*w+q[i+1])/4;a=u;b=v;c=w;}}
+ const o={x,y,q,n};if(!live)SM.set(it,o);return o;}
+const SMOOTH=5;
+function drawStroke(ctx,it,dark,live){
+ const n=it.p.length/3;if(!n)return;ctx.lineCap='round';ctx.lineJoin='round';ctx.strokeStyle=ctx.fillStyle=it.c;const{x,y,q}=smoothInk(it,live),L=x.length;
  if(it.k==='hl'||it.k==='ball'){
   if(it.k==='hl'){ctx.save();ctx.globalAlpha=.4;ctx.globalCompositeOperation=dark?'screen':'multiply';}
-  ctx.lineWidth=it.w;ctx.beginPath();ctx.moveTo(p[0]/10,p[1]/10);if(n===1)ctx.lineTo(p[0]/10+.01,p[1]/10);
-  for(let i=1;i<n-1;i++){const x=p[i*3]/10,y=p[i*3+1]/10,nx=p[i*3+3]/10,ny=p[i*3+4]/10;ctx.quadraticCurveTo(x,y,(x+nx)/2,(y+ny)/2);}
-  if(n>1)ctx.lineTo(p[n*3-3]/10,p[n*3-2]/10);ctx.stroke();if(it.k==='hl')ctx.restore();return;}
- if(n===1){ctx.beginPath();ctx.arc(p[0]/10,p[1]/10,strokeW(it,p[2]/100)/2,0,7);ctx.fill();return;}
- for(let i=Math.max(1,from||1);i<n;i++){ctx.lineWidth=(strokeW(it,p[i*3-1]/100)+strokeW(it,p[i*3+2]/100))/2;ctx.beginPath();ctx.moveTo(p[i*3-3]/10,p[i*3-2]/10);ctx.lineTo(p[i*3]/10,p[i*3+1]/10);ctx.stroke();}}
+  ctx.lineWidth=it.w;ctx.beginPath();ctx.moveTo(x[0],y[0]);if(L===1)ctx.lineTo(x[0]+.01,y[0]);
+  for(let i=1;i<L-1;i++)ctx.quadraticCurveTo(x[i],y[i],(x[i]+x[i+1])/2,(y[i]+y[i+1])/2);
+  if(L>1)ctx.lineTo(x[L-1],y[L-1]);ctx.stroke();if(it.k==='hl')ctx.restore();return;}
+ if(L===1){ctx.beginPath();ctx.arc(x[0],y[0],strokeW(it,q[0])/2,0,7);ctx.fill();return;}
+ for(let i=1;i<L;i++){ctx.lineWidth=(strokeW(it,q[i-1])+strokeW(it,q[i]))/2;ctx.beginPath();ctx.moveTo(x[i-1],y[i-1]);ctx.lineTo(x[i],y[i]);ctx.stroke();}}
 function drawShape(ctx,it){ctx.strokeStyle=it.c;ctx.lineWidth=it.w;ctx.lineCap='round';ctx.lineJoin='round';ctx.beginPath();
  const{x1,y1,x2,y2}=it;
  if(it.k==='rect')ctx.rect(Math.min(x1,x2),Math.min(y1,y2),Math.abs(x2-x1),Math.abs(y2-y1));
@@ -585,10 +597,10 @@ function commitText(){if(!editing)return;const e=editing;editing=null;const pg=p
 /* ---------- pointer input ---------- */
 function toPage(e,v,pg){const r=v.over.getBoundingClientRect();return{x:(e.clientX-r.left)/v.S-pg.m[0],y:(e.clientY-r.top)/v.S-pg.m[1]};}
 function addPt(a,e,v,pg){if(a.rule)e=ruleSnap(a.rule,e);const q=toPage(e,v,pg),p=a.item.p,n=p.length;let pr;
- if(n){const d=Math.hypot(q.x-p[n-3]/10,q.y-p[n-2]/10);if(d<.45)return;
+ if(n){const d=Math.hypot(q.x-p[n-3]/10,q.y-p[n-2]/10);if(d<.3)return;
   if(e.pointerType==='pen'&&e.pressure>0)pr=e.pressure;else pr=clamp(.9-d*v.S/22,.25,.9);pr=a.pr*.65+pr*.35;}
  else pr=(e.pointerType==='pen'&&e.pressure>0)?e.pressure:.5;
- a.pr=pr;p.push(Math.round(q.x*10),Math.round(q.y*10),Math.round(pr*100));}
+ a.pr=pr;p.push(Math.round(q.x*100)/10,Math.round(q.y*100)/10,Math.round(pr*100));}
 /* scratch-out: a tight back-and-forth scribble over existing ink deletes that ink instead of adding a stroke */
 function isScribble(p){const n=p.length/3;if(n<12)return false;let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;
  for(let i=0;i<n;i++){const x=p[i*3]/10,y=p[i*3+1]/10;x0=Math.min(x0,x);x1=Math.max(x1,x);y0=Math.min(y0,y);y1=Math.max(y1,y);}
@@ -666,16 +678,16 @@ function onDown(e){
  if(act&&(act.type==='draw'||act.type==='shape')&&tool!=='tape')armHold(act,pg,v,q);
 }
 function liveStroke(){const a=act,v=views.get(a.pid),pg=pages.get(a.pid),it=a.item;if(!v.live)return;const dark=(PAPERS[pg.paper]||PAPERS.white).dark;
- if(a.type==='laser'){const c=clearOver(v);c.save();c.shadowColor='#ff2d2d';c.shadowBlur=10*v.k;drawStroke(c,it,dark);c.restore();return;}
- if(it.k==='hl'||it.k==='ball'){const c=clearOver(v);drawStroke(c,it,dark);return;}
- const c=v.over.getContext('2d'),n=it.p.length/3;if(n===1)drawStroke(c,it,dark);else drawStroke(c,it,dark,a.drawn);a.drawn=Math.max(1,n-1);}
+ if(a.type==='laser'){const c=clearOver(v);c.save();c.shadowColor='#ff2d2d';c.shadowBlur=10*v.k;drawStroke(c,it,dark,true);c.restore();return;}
+ drawStroke(clearOver(v),it,dark,true);}
 function eraseMove(q){const a=act,pg=pages.get(a.pid),v=views.get(a.pid);const before=pg.items;
  if(eraseStep(pg,a.last,q)){if(!a.pushed){const s=snap(pg);s.items=before.slice();undo.push(s);redo.length=0;a.pushed=true;updateBar();}render(a.pid);}
  a.last=q;const c=clearOver(v);c.strokeStyle='rgba(120,130,140,.9)';c.lineWidth=1/v.S;c.beginPath();c.arc(q.x,q.y,T.er.w/2,0,7);c.stroke();}
 function onMove(e){
  if(touchTap&&e.pointerType==='touch'&&Math.hypot(e.clientX-touchTap.x,e.clientY-touchTap.y)>8)clearTimeout(holdT);
  if(!act||e.pointerId!==act.id)return;const a=act,v=views.get(a.pid),pg=pages.get(a.pid);if(!v||!pg)return;
- if(a.type==='draw'||a.type==='laser'){const evs=e.getCoalescedEvents?e.getCoalescedEvents():null;if(evs&&evs.length)for(const ce of evs)addPt(a,ce,v,pg);else addPt(a,e,v,pg);liveStroke();return;}
+ if(a.type==='draw'||a.type==='laser'){const evs=e.getCoalescedEvents?e.getCoalescedEvents():null;if(evs&&evs.length){const old=a.batch||[],b=evs.map(ce=>ce.clientX+','+ce.clientY);let i=0;while(i<b.length&&old.includes(b[i]))i++;   // the iPad starts each batch with the end of the last one; skip those (by place: their times can be equal)
+  for(;i<evs.length;i++)addPt(a,evs[i],v,pg);a.batch=b;}else addPt(a,e,v,pg);liveStroke();return;}
  const q=toPage(e,v,pg);
  if(a.type==='erase')eraseMove(q);
  else if(a.type==='shape'){a.item.x2=q.x;a.item.y2=q.y;const c=clearOver(v);if(a.item.t==='tp')drawTape(c,a.item);else drawShape(c,a.item);}
@@ -1479,7 +1491,7 @@ async function refreshOpen(ids){if(!nb)return;const key=i=>JSON.stringify(i);
  updateBar();}
 
 /* ---------- Google: lock screen + Drive sync ---------- */
-const APPV=58,CFG=window.QUIRE||{},GSI='https://accounts.google.com/gsi/client';
+const APPV=59,CFG=window.QUIRE||{},GSI='https://accounts.google.com/gsi/client';
 const unlocked=()=>{try{return localStorage.getItem('quire-unlocked')==='1';}catch(e){return false;}};
 function mergeLib(remote){const del=Object.assign({},remote.deleted,lib.deleted),by=new Map();
  for(const b of lib.notebooks)by.set(b.id,b);
