@@ -427,7 +427,7 @@ function drawTape(ctx,it){ctx.save();ctx.lineCap='butt';ctx.strokeStyle=it.c;ctx
  ctx.beginPath();ctx.moveTo(it.x1,it.y1);ctx.lineTo(it.x2,it.y2);ctx.stroke();
  ctx.globalAlpha=it.open?.5:.55;ctx.strokeStyle='#ffffff';ctx.lineWidth=it.w*.12;ctx.setLineDash([it.w*.5,it.w*.4]);ctx.beginPath();ctx.moveTo(it.x1,it.y1);ctx.lineTo(it.x2,it.y2);ctx.stroke();ctx.restore();}
 function drawText(ctx,it){ctx.font=FONT(it.s);ctx.fillStyle=it.c;ctx.textBaseline='top';const L=textLines(it);for(let i=0;i<L.length;i++)ctx.fillText(L[i],it.x,it.y+i*it.s*1.3+it.s*.12);}
-function drawImage(ctx,it){const im=getImg(it.src);if(im)ctx.drawImage(im,it.x,it.y,it.w,it.h);else{ctx.fillStyle='rgba(128,140,150,.18)';ctx.fillRect(it.x,it.y,it.w,it.h);}}
+function drawImage(ctx,it){const to=swapOf(it.src),nw=to!==it.src?getImg(to):null;if(nw){const f=Math.min(it.w/nw.naturalWidth,it.h/nw.naturalHeight),w=nw.naturalWidth*f,h=nw.naturalHeight*f;ctx.drawImage(nw,it.x+(it.w-w)/2,it.y+(it.h-h)/2,w,h);return;}const im=getImg(it.src);if(im)ctx.drawImage(im,it.x,it.y,it.w,it.h);else{ctx.fillStyle='rgba(128,140,150,.18)';ctx.fillRect(it.x,it.y,it.w,it.h);}}
 function drawPaper(ctx,pg){
  const[l,t,r,b]=pg.m,W=pg.w,H=pg.h,P=PAPERS[pg.paper]||PAPERS.white,x0=-l,x1=W+r,y0=-t,y1=H+b;
  ctx.fillStyle=P.bg;ctx.fillRect(x0,y0,x1-x0,y1-y0);
@@ -1055,11 +1055,18 @@ function stkTidy(){return stkBusy||(stkBusy=(async()=>{await null;/* without thi
   return gone.size;}catch(e){return 0;}finally{stkBusy=null;}})());}
 // stickers sent to the share folder: a small file that starts like a PDF (the share script only lets those in) and holds ready-cut pictures
 // z.rf: fingerprint of the poorer copy this one replaces; z.ra: that copy's shape; z.only: add it only if she still has that copy
-const isOld=(s,z)=>!!s.f&&!s.rf&&stkDiff(z.rf,s.f)<1.45&&Math.abs((z.ra||s.w/s.h)-s.w/s.h)<.15;
+const isFix=k=>!!k.rf&&(!!k.add||!!k.fix||k.at>=1797370200000);   // a corrected version of a sticker she called bad
+const isOld=(s,z)=>!!s.f&&!s.rf&&stkDiff(z.rf,s.f)<(isFix(z)?2:1.45)&&Math.abs((z.ra||s.w/s.h)-s.w/s.h)<.15;
+// lib.swap = {old picture: corrected picture}. The page keeps its old record; only what is drawn changes.
+const swapOf=s=>{let n=0;while(lib.swap&&lib.swap[s]&&n++<5)s=lib.swap[s];return s;};const seenSwap=new Set();
+async function swapPlaced(){try{const fx=(lib.stickers||[]).filter(k=>isFix(k)&&k.rf);if(!fx.length||!nb)return;let n=0;const mine=new Set(fx.map(k=>k.src));
+  for(const pg of [...pages.values()])for(const it of pg.items){if(it.t!=='img'||mine.has(it.src)||seenSwap.has(it.src)||(lib.swap&&lib.swap[it.src]))continue;seenSwap.add(it.src);const r=await Store.get('i'+it.src);if(!r.exists||!r.data.d){seenSwap.delete(it.src);continue;}
+   const im=new Image();if(!await new Promise(z=>{im.onload=()=>z(1);im.onerror=()=>z(0);im.src=r.data.d;}))continue;const k=fx.find(k=>isOld({f:stkPrint(im),w:im.naturalWidth,h:im.naturalHeight},k));if(k){(lib.swap=lib.swap||{})[it.src]=k.src;n++;}}
+  if(n){nbTouched=true;libDirty=true;queueSave(300);renderAllSoon();}}catch(e){}}
 async function takeStickers(buf){try{const t=new TextDecoder().decode(buf),i=t.indexOf('\n');if(!t.startsWith('%PDF-quire-stickers')||i<0)return false;const at=Date.now(),add=[],all=JSON.parse(t.slice(i+1)).stickers.filter(z=>/^data:image\/png;base64,/.test(z.d));let o=0;if(!all.length)return false;await stkTidy();
   for(const z of all){const im=new Image();if(!await new Promise(r=>{im.onload=()=>r(1);im.onerror=()=>r(0);im.src=z.d;}))continue;const f=stkPrint(im),gone=lib.stkGone||[];
    if(!z.add&&gone.some(g=>stkDiff(g,f)<1.3||(z.rf&&stkDiff(g,z.rf)<1.3)))continue;if(z.only&&!(lib.stickers||[]).some(s=>isOld(s,z)))continue;
-   const src=uid()+uid();await Store.set('i'+src,{d:z.d});add.push({id:'k'+uid(),src,w:z.w,h:z.h,k:'p',s:z.s||84,at,o:o++,f,...(z.rf?{rf:z.rf,ra:z.ra}:{})});}
+   const src=uid()+uid();await Store.set('i'+src,{d:z.d});add.push({id:'k'+uid(),src,w:z.w,h:z.h,k:'p',s:z.s||84,at,o:o++,f,...(z.rf?{rf:z.rf,ra:z.ra}:{}),...(z.add?{fix:1}:{})});}
   if(add.length){lib.stickers=(lib.stickers||[]).concat(add);libDirty=true;queueSave(100);await stkTidy();}return true;}catch(e){return false;}}
 async function keepStickers(list,kind){lib.stickers=lib.stickers||[];const at=Date.now(),add=[];let o=0;
  for(const c of list){let jpg=false;if(c.photo){const a=c.getContext('2d').getImageData(0,0,c.width,c.height).data;jpg=true;for(let i=3;i<a.length;i+=4)if(a[i]<250){jpg=false;break;}}
@@ -1217,7 +1224,7 @@ async function openNotebook(id){const b=lib.notebooks.find(x=>x.id===id);if(!b)r
  try{let done=0;const q=b.pages.slice(),work=async()=>{while(q.length){const pid=q.shift();const pg=await readPage(pid);pages.set(pid,pg||blankFor(b,pid));say('Page '+(++done)+' of '+b.pages.length);}};
   await Promise.all([work(),work(),work(),work(),work(),work()]);if(b.m)for(const q of pages.values())q.m=b.m.slice();}
  catch(e){unbusy();toast('Could not open the notebook. Check your connection and try again.',5000);return;}
- nb=b;cur=b.pages[0];unbusy();{const q=T.nz&&T.nz[b.id];if(q&&q.z){T.zoom=clamp(+q.z||1,.4,4);T.zlock=!!q.k;T.zl=q.l==null?null:+q.l;if(T.zlock&&T.zl==null)T.zl=0;}else{T.zoom=1;T.zlock=false;T.zl=null;}}$('#library').hidden=true;$('#editor').hidden=false;updateBar();updateOpts();buildViews();stage.scrollTop=0;stage.scrollLeft=0;}
+ nb=b;cur=b.pages[0];unbusy();{const q=T.nz&&T.nz[b.id];if(q&&q.z){T.zoom=clamp(+q.z||1,.4,4);T.zlock=!!q.k;T.zl=q.l==null?null:+q.l;if(T.zlock&&T.zl==null)T.zl=0;}else{T.zoom=1;T.zlock=false;T.zl=null;}}$('#library').hidden=true;$('#editor').hidden=false;updateBar();updateOpts();buildViews();stage.scrollTop=0;stage.scrollLeft=0;swapPlaced();}
 async function closeNotebook(quiet){closeNote();hideRuler();stopRead();hitQ='';sGen++;if(focusOn)setFocus(false);commitText();clearSel();clearTimeout(saveTimer);await flush();if(nbTouched&&nb)await makeCover(nb);nbTouched=false;io.disconnect();views.clear();pagesEl.textContent='';nb=null;$('#editor').hidden=true;$('#library').hidden=false;if(Sync.stale){Sync.stale=false;await loadLib();}renderLib();if(quiet)return;if(Sync.valid())Sync.run();else if(Sync.on())Sync.silent();}
 
 /* ---------- PDFs: kept as one file, each page drawn from it when needed ---------- */
@@ -1248,7 +1255,7 @@ async function makeCover(b){try{const id=b.pages[0];if(!id)return null;const pg=
   // Only a printed first page (a PDF page or a picture) becomes the cover. Handwritten notebooks keep their colored cover.
   if(pg.pf)await rasterNow(pg,640/pg.w);
   if(!pg.bg&&!(pg.pf&&getRaster(pg,640/pg.w))&&!pg.items.some(i=>i.t==='img')){const o=await Store.get('c'+b.id);if(o.exists)await Store.del('c'+b.id);return null;}
-  const srcs=[];if(pg.bg)srcs.push(pg.bg);for(const it of pg.items)if(it.t==='img')srcs.push(it.src);await Promise.all(srcs.map(imgReady));
+  const srcs=[];if(pg.bg)srcs.push(pg.bg);for(const it of pg.items)if(it.t==='img')srcs.push(swapOf(it.src));await Promise.all(srcs.map(imgReady));
   const k=640/pg.w,c=document.createElement('canvas');c.width=640;c.height=Math.round(pg.h*k);   // the page itself, without added margins
   const x=c.getContext('2d');x.setTransform(k,0,0,k,0,0);x.beginPath();x.rect(0,0,pg.w,pg.h);x.clip();drawPaper(x,Object.assign({},pg,{m:[0,0,0,0]}));drawItems(x,pg,pg.items);
   const d=c.toDataURL('image/jpeg',.8),old=await Store.get('c'+b.id);if(!old.exists||old.data.d!==d)await Store.set('c'+b.id,{d,v:2});return d;}catch(e){return null;}}
@@ -1495,14 +1502,14 @@ async function refreshOpen(ids){if(!nb)return;const key=i=>JSON.stringify(i);
  updateBar();}
 
 /* ---------- Google: lock screen + Drive sync ---------- */
-const APPV=63,CFG=window.QUIRE||{},GSI='https://accounts.google.com/gsi/client';
+const APPV=64,CFG=window.QUIRE||{},GSI='https://accounts.google.com/gsi/client';
 const unlocked=()=>{try{return localStorage.getItem('quire-unlocked')==='1';}catch(e){return false;}};
 function mergeLib(remote){const del=Object.assign({},remote.deleted,lib.deleted),by=new Map();
  for(const b of lib.notebooks)by.set(b.id,b);
  for(const b of remote.notebooks||[]){const m=by.get(b.id);if(!m||(b.updated||0)>(m.updated||0))by.set(b.id,b);}
  const fb=new Map();for(const f of lib.folders||[])fb.set(f.id,f);for(const f of remote.folders||[]){const m=fb.get(f.id);if(!m||(f.updated||0)>(m.updated||0))fb.set(f.id,f);}
  const sb=new Map();for(const x of (remote.stickers||[]).concat(lib.stickers||[]))sb.set(x.id,x);
- lib={notebooks:[...by.values()].filter(b=>!del[b.id]),folders:[...fb.values()].filter(f=>!del[f.id]),deleted:del,stickers:[...sb.values()].filter(x=>!del[x.id]),stkGone:[...new Set((remote.stkGone||[]).concat(lib.stkGone||[]))]};}
+ lib={notebooks:[...by.values()].filter(b=>!del[b.id]),folders:[...fb.values()].filter(f=>!del[f.id]),deleted:del,stickers:[...sb.values()].filter(x=>!del[x.id]),stkGone:[...new Set((remote.stkGone||[]).concat(lib.stkGone||[]))],swap:Object.assign({},remote.swap,lib.swap)};}
 // what each page held at past syncs, kept only on this device: h = everything it ever had, b = what Drive is known to have had
 const sig=i=>{const t=typeof i==='string'?i:JSON.stringify(i);let h=5381;for(let n=0;n<t.length;n++)h=(h*33^t.charCodeAt(n))|0;return(h>>>0).toString(36)+'.'+t.length.toString(36);};
 const Seen={async get(k){const r=await Store.get('~h'+k);return{h:new Set(r.exists?r.data.h:[]),b:new Set(r.exists?r.data.b:[])};},
@@ -1577,13 +1584,14 @@ const Sync={token:null,exp:0,meta:null,q:null,busy:false,err:'',stale:false,
     m.dropf=j.files&&j.files.length?j.files[0].id:(await(await this.api('drive/v3/files?fields=id',{method:'POST',headers:J,body:JSON.stringify({name:'Quire Drop',mimeType:'application/vnd.google-apps.folder'})})).json()).id;await this.saveMeta();}
    const q=encodeURIComponent("'"+m.dropf+"' in parents and trashed=false"),fs=(await(await this.api('drive/v3/files?q='+q+'&pageSize=200&fields=files(id,name,description,modifiedTime)')).json()).files||[];
    const done=m.dropDone||(m.dropDone=['1GMD2_Ukl2DILcTudmAlAr8mreIS9ImAv']);
-   const full=fs.filter(f=>done.includes(f.id)||/\.pdf$/.test(f.name)||(/\.failed$/.test(f.name)&&/^\[\[Stickers( \d)?\]\]/.test(f.description||''))||(/\.taking$/.test(f.name)&&Date.now()-Date.parse(f.modifiedTime)>3e5));let n=fs.filter(f=>!/\.done$/.test(f.name)).length;
+   const full=fs.filter(f=>done.includes(f.id)||/\.pdf$/.test(f.name)||(/\.failed$/.test(f.name)&&/^\[\[Stickers( \d)?\]\]/.test(f.description||''))||(/\.taking$/.test(f.name)&&((m.mine||[]).includes(f.id)||Date.now()-Date.parse(f.modifiedTime)>3e5)));let n=fs.filter(f=>!/\.done$/.test(f.name)).length;
    const rid=async f=>{let r=await this.api('drive/v3/files/'+f.id,{method:'DELETE'});if(r.ok||r.status===404)return true;
     r=await this.api('drive/v3/files/'+f.id+'?fields=id',{method:'PATCH',headers:J,body:JSON.stringify({trashed:true})});if(r.ok)return true;
     r=await this.api('drive/v3/files/'+f.id+'?fields=id',{method:'PATCH',headers:J,body:JSON.stringify({name:f.name.replace(/\.[a-z]+$/,'')+'.done'})});return r.ok;};
    const wait=full.filter(f=>!done.includes(f.id)).length;if(wait)toast('Adding '+wait+(wait===1?' thing':' things')+' from your share folder. Stay on this page until they appear.',7000);
    for(const f of full){if(nb||!M.hidden)break;
-    if(done.includes(f.id)){if(!/\.done$/.test(f.name)&&await rid(f))n--;continue;}
+     if(done.includes(f.id)){if(!/\.done$/.test(f.name)&&await rid(f))n--;continue;}
+    if(!(m.mine||[]).includes(f.id)){m.mine=(m.mine||[]).concat(f.id).slice(-20);await this.saveMeta();}   // this device began it, so after an interruption it may start again right away
     await this.api('drive/v3/files/'+f.id+'?fields=id',{method:'PATCH',headers:J,body:JSON.stringify({name:f.name.replace(/\.[a-z]+$/,'')+'.taking'})});
     const d=await this.download(f.id,true);
     if(d.buf.byteLength>4){let desc=String(f.description||'Shared'),into;const stk=/^\[\[Stickers( \d)?\]\]/.test(desc);const fm=desc.match(/^\[\[(.+?)\]\]\s*(.*)$/);
@@ -1625,7 +1633,7 @@ const Sync={token:null,exp:0,meta:null,q:null,busy:false,err:'',stale:false,
     catch(e){if(e.message==='auth')throw e;}
     if(same){this.q.delete(k);F[k]={id:f.id,m:f.modifiedTime};}else F[k]={id:f.id,m:''};});
    if(rl){const rj=JSON.parse((await this.download(rl.id)).json);mergeLib(rj);if(nb){const x=lib.notebooks.find(z=>z.id===nb.id);if(x)nb=x;}
-    const norm=l=>JSON.stringify([(l.notebooks||[]).map(z=>JSON.stringify(z)).sort(),(l.folders||[]).map(z=>JSON.stringify(z)).sort(),Object.keys(l.deleted||{}).sort(),(l.stickers||[]).map(z=>z.id).sort()]),same=norm(lib)===norm(rj)&&!libDirty;
+    const norm=l=>JSON.stringify([(l.notebooks||[]).map(z=>JSON.stringify(z)).sort(),(l.folders||[]).map(z=>JSON.stringify(z)).sort(),Object.keys(l.deleted||{}).sort(),(l.stickers||[]).map(z=>z.id).sort(),Object.keys(l.swap||{}).sort()]),same=norm(lib)===norm(rj)&&!libDirty;
     await Store._set('lib',{v:1,json:JSON.stringify(lib)});if(same)this.q.delete('lib');else if(norm(lib)!==norm(rj))this.q.add('lib');
     F.lib={id:rl.id,m:this.q.has('lib')?'':rl.modifiedTime};libIn=true;}
    for(const k of Object.keys(F))if(!R.has(k)&&!this.q.has(k)){await Store._del(k);delete F[k];pulled++;}
@@ -1667,12 +1675,12 @@ start(false);
 if(navigator.storage&&navigator.storage.persist)navigator.storage.persist().catch(()=>{});
 if('serviceWorker' in navigator){const had=!!navigator.serviceWorker.controller;let reg=null,pend=false;
  navigator.serviceWorker.register('sw.js').then(r=>{reg=r;}).catch(()=>{});
- const apply=()=>{if(!nb&&M.hidden&&!Sync.busy)location.reload();else pend=true;};
+ const calm=()=>!nb&&M.hidden&&!Sync.busy&&!Sync.dropBusy,apply=()=>{if(calm())location.reload();else pend=true;};   // a new version used to restart Quire while it was still fetching shares, which cut the first one off
  navigator.serviceWorker.addEventListener('controllerchange',()=>{if(had)apply();});
- setInterval(()=>{if(pend&&!nb&&M.hidden&&!Sync.busy)location.reload();},4000);
+ setInterval(()=>{if(pend&&calm())location.reload();},4000);
  document.addEventListener('visibilitychange',()=>{if(!document.hidden&&reg)reg.update().catch(()=>{});});
  // tap the status line on the shelf (it ends with the version number) to fetch the newest Quire right away
- $('#libStatus').addEventListener('click',()=>{if(nb)return;toast('Checking for a newer Quire…',3500);(reg?reg.update():Promise.resolve()).catch(()=>{}).then(()=>setTimeout(()=>{if(!nb&&M.hidden&&!Sync.busy)location.reload();},3500));});}
+ $('#libStatus').addEventListener('click',()=>{if(nb)return;toast('Checking for a newer Quire…',3500);(reg?reg.update():Promise.resolve()).catch(()=>{}).then(()=>setTimeout(()=>{if(calm())location.reload();else pend=true;},3500));});}
 })();
 </script>
 
