@@ -1354,6 +1354,15 @@ function searchPop(anchor){openPop(anchor,'<h3>Search this notebook</h3><input t
 /* ---------- listen: read aloud from any sentence, light it up, keep going page after page ---------- */
 const RD={on:false,paused:false,run:0,q:[],i:0,next:0,done:false,loading:false,bufs:new Map(),asked:new Set(),src:null,utt:null,tok:0,uid:0,wait:false,heard:false,userT:0};
 let ttsW=null,actx=null;const RTX=new Map();
+// the natural voice is played by an ordinary <audio> player (one WAV per sentence), the way a podcast is played. Web Audio stays as the fallback (elOk=false).
+let aEl=null,elOk=true,silUrl=null;
+function wavUrl(f,rate){const n=f.length,dv=new DataView(new ArrayBuffer(44+n*2)),w=(o,t)=>{for(let i=0;i<t.length;i++)dv.setUint8(o+i,t.charCodeAt(i));};
+ w(0,'RIFF');dv.setUint32(4,36+n*2,true);w(8,'WAVEfmt ');dv.setUint32(16,16,true);dv.setUint16(20,1,true);dv.setUint16(22,1,true);dv.setUint32(24,rate,true);dv.setUint32(28,rate*2,true);dv.setUint16(32,2,true);dv.setUint16(34,16,true);w(36,'data');dv.setUint32(40,n*2,true);
+ for(let i=0;i<n;i++){const x=f[i]<-1?-1:f[i]>1?1:f[i];dv.setInt16(44+i*2,Math.round(x*32767),true);}return URL.createObjectURL(new Blob([dv.buffer],{type:'audio/wav'}));}
+function rdEl(){if(!aEl){aEl=new Audio();aEl.preload='auto';aEl.playsInline=true;aEl.setAttribute('playsinline','');}return aEl;}
+function rdUnlock(){if(!elOk||!window.Audio||!window.Blob||!URL.createObjectURL){elOk=false;return;}try{const a=rdEl();if(!silUrl)silUrl=wavUrl(new Float32Array(2205),44100);a.onended=a.onerror=null;a.src=silUrl;const p=a.play();if(p&&p.catch)p.catch(()=>{});}catch(e){elOk=false;}}   // an iPad lets a page play sound later only through a player that was started inside a tap
+function bufDrop(k){const b=RD.bufs.get(k);if(b&&b.url){try{URL.revokeObjectURL(b.url);}catch(e){}}RD.bufs.delete(k);}
+function bufsClear(){for(const k of[...RD.bufs.keys()])bufDrop(k);}
 const rdRate=()=>+((T.rd&&T.rd.r)||1)||1,rdNat=()=>!sysOnly,rdEng=()=>'st';let sysOnly=false;   // sysOnly: the natural voice failed or was declined, so this visit uses the device voice
 const VOICES=[['F1','Woman 1'],['F2','Woman 2'],['F3','Woman 3'],['F4','Woman 4'],['F5','Woman 5'],['M1','Man 1'],['M2','Man 2'],['M3','Man 3'],['M4','Man 4'],['M5','Man 5']],rdStyle=()=>(T.rd&&VOICES.some(v=>v[0]===T.rd.s)&&T.rd.s)||'F1';
 function readUI(){playerUI();if(nb&&T.tool==='seltext')updateOpts();if(nb&&focusOn)updateBar();}
@@ -1385,7 +1394,7 @@ async function rdMore(){if(RD.loading||RD.done||!RD.on)return;RD.loading=true;co
  while(RD.q.length-RD.i<4){if(!nb||RD.next>=nb.pages.length){RD.done=true;break;}const us=await unitsFor(nb.pages[RD.next]);if(run!==RD.run||!RD.on)return;RD.next++;RD.q.push(...us);}
  RD.loading=false;}
 function rdHalt(){RD.tok++;try{window.speechSynthesis&&speechSynthesis.cancel();}catch(e){}if(RD.src){try{RD.src.onended=null;RD.src.stop();}catch(e){}RD.src=null;}}
-function stopRead(){const was=RD.on;rdHalt();RD.run++;RD.on=false;RD.paused=false;RD.wait=false;RD.q=[];RD.i=0;RD.bufs.clear();RD.asked.clear();RD.done=false;RD.loading=false;
+function stopRead(){const was=RD.on;rdHalt();RD.run++;RD.on=false;RD.paused=false;RD.wait=false;RD.q=[];RD.i=0;bufsClear();RD.asked.clear();RD.done=false;RD.loading=false;
  if(ttsW)ttsW.postMessage({type:'clear'});try{if(actx&&actx.state==='suspended')actx.resume();}catch(e){}
  if(was){markRead(null);syncText();readUI();}}
 function rdAudio(fresh){const AC=window.AudioContext||window.webkitAudioContext;if(!AC||!window.Worker)return false;try{if(fresh&&actx){try{actx.close();}catch(e){}actx=null;}   // a sound channel kept from earlier can turn crackly on iPad, so each new Listen opens a new one
@@ -1394,6 +1403,7 @@ function useSys(){sysOnly=true;}
 // start reading at the sentence that holds place `off` on page `pid`, then carry on to the end of the notebook
 async function listenFrom(pid,off){if(!nb)return;const was=RD.on;stopRead();sysOnly=false;
  if(rdNat()&&!rdAudio(!was))useSys();   // sound has to be unlocked inside the tap, before any waiting
+ if(rdNat()){elOk=true;rdUnlock();}RD.el=elOk;   // every new Listen tries the ordinary player first
  if(!rdNat()){if(!('speechSynthesis'in window)){toast('This browser cannot read aloud.',4000);return;}try{speechSynthesis.speak(new SpeechSynthesisUtterance(' '));}catch(e){}}
  const kk=rdEng()==='kk',key=kk?'quire-natvoice':'quire-fastvoice',mb=kk?'90':'260';let ok=false;try{ok=localStorage.getItem(key)==='1';}catch(e){}
  if(rdNat()&&!ok){const r=await ask('<h2>Get the natural voice?</h2><p>It is a one-time download of about '+mb+' MB, kept on this device. Best done on Wi-Fi. After that your words are turned into speech on the device itself and are not sent anywhere.</p><div class="acts"><button class="btn" data-m="no">Use the device voice</button><button class="btn pri" data-m="ok">Download</button></div>');
@@ -1411,8 +1421,8 @@ function rdPlay(){if(!RD.on)return;rdHalt();const u=RD.q[RD.i],run=RD.run;
  if(!RD.paused){if(rdNat())natPlay();else sysPlay(u);}playerUI();}
 function rdGo(i){if(!RD.on)return;if(i<0)i=0;if(i>=RD.q.length&&RD.done)return;RD.i=i;if(ttsW&&rdNat())ttsW.postMessage({type:'clear'});rdPlay();}
 function rdPause(){if(!RD.on)return;RD.paused=!RD.paused;
- if(RD.paused){if(rdNat()&&RD.src){try{actx.suspend();}catch(e){}}else rdHalt();}
- else if(rdNat()){try{actx.resume();}catch(e){}if(!RD.src)rdPlay();}else rdPlay();
+ if(RD.paused){if(rdNat()&&RD.src){if(RD.src.el)RD.src.el.pause();else{try{actx.suspend();}catch(e){}}}else rdHalt();}
+ else if(rdNat()){if(RD.src&&RD.src.el){const p=RD.src.el.play();if(p&&p.catch)p.catch(()=>{});}else{try{actx.resume();}catch(e){}}if(!RD.src)rdPlay();}else rdPlay();
  playerUI();}
 function rdPrefs(){if(!RD.on)return;const u=RD.q[RD.i];if(u)listenFrom(u.pid,Math.max(0,u.a+1));else stopRead();}
 // the voice built into the device: instant, works offline, sounds synthetic
@@ -1427,19 +1437,24 @@ function natWorker(){const eng=rdEng();if(ttsW&&ttsW.eng!==eng){try{ttsW.termina
   if(m.type==='dropped'){for(const j of m.list)if(j.run===RD.run)RD.asked.delete(j.i);natPump();return;}
   if(m.run!==RD.run||!RD.on||!rdNat())return;
   if(m.type==='error'){natFail('The natural voice failed ('+String(m.msg).slice(0,80)+').');return;}
-  if(m.type==='audio'){const f=new Float32Array(m.buf),b=actx.createBuffer(1,f.length,m.rate);b.getChannelData(0).set(f);RD.bufs.set(m.i,b);if(!RD.heard){RD.heard=true;toast('Reading…',1000);}
+  if(m.type==='audio'){RD.bufs.set(m.i,{f:new Float32Array(m.buf),rate:m.rate,url:null});if(!RD.heard){RD.heard=true;toast('Reading…',1000);}
    const u=RD.q[RD.i];if(RD.wait&&u&&m.i===u.id&&!RD.paused)natPlay();else natPump();}};
  return true;}
 function natPump(){if(!RD.on||!ttsW||!rdNat())return;
  const kk=ttsW.eng==='kk',keep=new Set();for(let k=Math.max(0,RD.i-1);k<Math.min(RD.q.length,RD.i+6);k++)keep.add(RD.q[k].id);
- for(let k=RD.i;k<Math.min(RD.q.length,RD.i+(kk?3:5));k++){const u=RD.q[k];if(RD.bufs.has(u.id)||RD.asked.has(u.id))continue;RD.asked.add(u.id);ttsW.postMessage({type:'gen',run:RD.run,i:u.id,text:u.text,speed:kk?rdRate():rdRate()*1.05,voice:kk?'af_heart':rdStyle(),steps:4});}
- for(const k of[...RD.bufs.keys()])if(!keep.has(k)){RD.bufs.delete(k);RD.asked.delete(k);}}
+ for(let k=RD.i;k<Math.min(RD.q.length,RD.i+(kk?3:5));k++){const u=RD.q[k];if(RD.bufs.has(u.id)||RD.asked.has(u.id))continue;RD.asked.add(u.id);ttsW.postMessage({type:'gen',run:RD.run,i:u.id,text:u.text,speed:kk?rdRate():RD.el?1.05:rdRate()*1.05,voice:kk?'af_heart':rdStyle(),steps:4});}
+ for(const k of[...RD.bufs.keys()])if(!keep.has(k)){bufDrop(k);RD.asked.delete(k);}}
 // when nothing is ready for the sentence she asked for, make its first few words on their own so sound starts sooner
 function rdLead(){const u=RD.q[RD.i];if(!u||u.a<0||u.text.length<110||RD.bufs.has(u.id)||RD.asked.has(u.id))return;const pg=pages.get(u.pid),d=pg&&pg.pf&&RTX.get(pg.pf+':'+pg.pi);if(!d)return;
  const s=d.str.slice(u.a,u.b),m=/[,;:\u2014]\s/.exec(s.slice(40,100));let c=m?40+m.index+m[0].length:s.indexOf(' ',60)+1;if(c<30||c>s.length-25)return;
  const mk=(a,b)=>({id:++RD.uid,pid:u.pid,a,b,text:d.str.slice(a,b).replace(/\s+/g,' ').trim()});RD.q.splice(RD.i,1,mk(u.a,u.a+c),mk(u.a+c,u.b));}
 function natPlay(){if(!natWorker()||!actx){natFail('The natural voice could not start here.');return;}rdLead();natPump();const b=RD.bufs.get(RD.q[RD.i].id);if(!b){RD.wait=true;playerUI();return;}RD.wait=false;
- const tok=RD.tok,x=actx.createBufferSource();x.buffer=b;x.connect(actx.destination);x.onended=()=>{if(tok!==RD.tok)return;RD.src=null;RD.i++;rdPlay();};x.start(actx.currentTime+.06);RD.src=x;playerUI();}
+ const tok=RD.tok,next=()=>{if(tok!==RD.tok)return;RD.src=null;RD.i++;rdPlay();};
+ if(elOk){const a=rdEl(),bad=()=>{if(tok!==RD.tok)return;elOk=false;a.onended=a.onerror=null;RD.src=null;natPlay();};   // the player was refused or failed: Web Audio takes over
+  try{if(!b.url)b.url=wavUrl(b.f,b.rate);a.onended=next;a.onerror=bad;a.src=b.url;a.preservesPitch=true;a.webkitPreservesPitch=true;a.defaultPlaybackRate=a.playbackRate=RD.el?rdRate():1;   // faster or slower is done by the player, which keeps the voice's pitch
+   const p=a.play();if(p&&p.catch)p.catch(er=>{if(er&&er.name==='AbortError')return;bad();});RD.src={el:a,stop(){a.onended=a.onerror=null;try{a.pause();}catch(e){}}};playerUI();return;}catch(e){elOk=false;a.onended=a.onerror=null;}}
+ const ab=actx.createBuffer(1,b.f.length,b.rate);ab.getChannelData(0).set(b.f);
+ const x=actx.createBufferSource();x.buffer=ab;x.connect(actx.destination);x.onended=next;x.start(actx.currentTime+.06);RD.src=x;playerUI();}
 // light up the sentence being read, and keep it in view unless she has just scrolled somewhere herself
 function rdSpans(v){return v&&v.tl?[...v.tl.querySelectorAll('span:not(.markedContent)')]:[];}
 function rdRange(u,sp0){if(!u||u.a<0)return null;const v=views.get(u.pid),pg=pages.get(u.pid),d=pg&&pg.pf&&RTX.get(pg.pf+':'+pg.pi);if(!v||!v.tl||!d)return null;const sp=sp0||rdSpans(v),its=d.its;if(!sp.length||sp.length!==its.length)return null;
@@ -1518,7 +1533,7 @@ async function refreshOpen(ids){if(!nb)return;const key=i=>JSON.stringify(i);
  updateBar();}
 
 /* ---------- Google: lock screen + Drive sync ---------- */
-const APPV=69,CFG=window.QUIRE||{},GSI='https://accounts.google.com/gsi/client';
+const APPV=70,CFG=window.QUIRE||{},GSI='https://accounts.google.com/gsi/client';
 const unlocked=()=>{try{return localStorage.getItem('quire-unlocked')==='1';}catch(e){return false;}};
 function mergeLib(remote){const del=Object.assign({},remote.deleted,lib.deleted),by=new Map();
  for(const b of lib.notebooks)by.set(b.id,b);
