@@ -308,7 +308,7 @@ const ICON={
 const ico=n=>'<svg viewBox="0 0 24 24"><path d="'+ICON[n]+'"/></svg>';
 
 /* ---------- preferences (per device) ---------- */
-const T={tool:'pen',pen:{k:'fountain',c:'#1b1f3b',w:2.2},hl:{c:'#ffd84d',w:16},er:{mode:'stroke',w:12},sh:{k:'rect'},tape:{c:'#f2b8c6'},finger:false,zoom:1,allPages:false,zlock:false,zx:0,zl:null,nz:{},scr:{on:'yes'},rd:{r:'1',v:'nat'},mini:{tools:['pen','hl','er','undo'],pos:'tr',colors:false},ntm:'t',stk:{r:[]}};
+const T={tool:'pen',pen:{k:'fountain',c:'#1b1f3b',w:2.2},hl:{c:'#ffd84d',w:16},er:{mode:'stroke',w:12},sh:{k:'rect'},tape:{c:'#f2b8c6'},finger:false,zoom:1,allPages:false,zlock:false,zx:0,zl:null,nz:{},np:{},scr:{on:'yes'},rd:{r:'1',v:'nat'},mini:{tools:['pen','hl','er','undo'],pos:'tr',colors:false},ntm:'t',stk:{r:[]}};
 /* a setting whose starting value is null (zl) must not go through Object.assign: that threw, and every setting after it was silently dropped */
 try{const p=JSON.parse(localStorage.getItem('quire-prefs')||'null');if(p)for(const k in T)if(k in p)T[k]=(T[k]&&typeof T[k]==='object'&&p[k]&&typeof p[k]==='object')?Object.assign(T[k],p[k]):p[k];}catch(e){}
 const savePrefs=()=>{try{localStorage.setItem('quire-prefs',JSON.stringify(T));}catch(e){}};
@@ -529,7 +529,14 @@ function lockX(){const ed=$('#editor');
  if(T.zl==null){ed.classList.remove('lockz');pagesEl.style.removeProperty('--lx');const m=stage.scrollWidth-stage.clientWidth;stage.scrollLeft=m>0?clamp(T.zx||0,0,1)*m:0;const a=sheetLeft();if(!a)return;T.zl=a.l/a.w;savePrefs();}
  ed.classList.add('lockz');pagesEl.style.setProperty('--lx','0px');stage.scrollLeft=0;const a=sheetLeft();if(a)pagesEl.style.setProperty('--lx',Math.round(T.zl*a.w-a.l)+'px');}
 function setLock(on){const a=sheetLeft();T.zlock=on;if(on){T.zl=a?a.l/a.w:0;lockX();}else{lockX();const b=sheetLeft();if(a&&b)stage.scrollLeft+=b.l-a.l;}remZoom();savePrefs();updateBar();}
-let scT=0;stage.addEventListener('scroll',()=>{if(scT)return;scT=setTimeout(()=>{scT=0;findCur();},120);},{passive:true});
+let scT=0;stage.addEventListener('scroll',()=>{if(scT)return;scT=setTimeout(()=>{scT=0;findCur();remPlace();},120);},{passive:true});
+/* each notebook remembers on this device where she was reading (T.np): the page, and how far down that page */
+let plT=0,plOk=false;
+function remPlace(now){if(!nb||!plOk)return;const v=views.get(cur);if(!v||!v.el.offsetHeight)return;T.np=T.np||{};delete T.np[nb.id];
+ T.np[nb.id]={p:cur,f:Math.round(clamp((stage.scrollTop-v.el.offsetTop)/v.el.offsetHeight,-.2,1)*1000)/1000};const ks=Object.keys(T.np);if(ks.length>400)delete T.np[ks[0]];
+ clearTimeout(plT);if(now)savePrefs();else plT=setTimeout(savePrefs,700);}
+function backToPlace(){const q=nb&&T.np&&T.np[nb.id],v=q&&views.get(q.p);if(v){stage.scrollTop=Math.max(0,v.el.offsetTop+(+q.f||0)*v.el.offsetHeight);cur=q.p;updateBar();}plOk=true;}
+addEventListener('pagehide',()=>remPlace(true));document.addEventListener('visibilitychange',()=>{if(document.hidden)remPlace(true);});
 window.addEventListener('resize',()=>{if(nb)relayout();});
 function goPage(id){const v=views.get(id);if(v){stage.scrollTop=v.el.offsetTop-30;cur=id;updateBar();}}
 
@@ -1235,8 +1242,8 @@ async function openNotebook(id){const b=lib.notebooks.find(x=>x.id===id);if(!b)r
  try{let done=0;const q=b.pages.slice(),work=async()=>{while(q.length){const pid=q.shift();const pg=await readPage(pid);pages.set(pid,pg||blankFor(b,pid));say('Page '+(++done)+' of '+b.pages.length);}};
   await Promise.all([work(),work(),work(),work(),work(),work()]);if(b.m)for(const q of pages.values())q.m=b.m.slice();}
  catch(e){unbusy();toast('Could not open the notebook. Check your connection and try again.',5000);return;}
- nb=b;cur=b.pages[0];unbusy();{const q=T.nz&&T.nz[b.id];if(q&&q.z){T.zoom=clamp(+q.z||1,.4,4);T.zlock=!!q.k;T.zl=q.l==null?null:+q.l;if(T.zlock&&T.zl==null)T.zl=0;}else{T.zoom=1;T.zlock=false;T.zl=null;}}$('#library').hidden=true;$('#editor').hidden=false;updateBar();updateOpts();buildViews();stage.scrollTop=0;stage.scrollLeft=0;swapPlaced();}
-async function closeNotebook(quiet){closeNote();hideRuler();stopRead();hitQ='';sGen++;if(focusOn)setFocus(false);commitText();clearSel();clearTimeout(saveTimer);await flush();if(nbTouched&&nb)await makeCover(nb);nbTouched=false;io.disconnect();views.clear();pagesEl.textContent='';nb=null;$('#editor').hidden=true;$('#library').hidden=false;if(Sync.stale){Sync.stale=false;await loadLib();}renderLib();if(quiet)return;if(Sync.valid())Sync.run();else if(Sync.on())Sync.silent();}
+ plOk=false;nb=b;cur=b.pages[0];unbusy();{const q=T.nz&&T.nz[b.id];if(q&&q.z){T.zoom=clamp(+q.z||1,.4,4);T.zlock=!!q.k;T.zl=q.l==null?null:+q.l;if(T.zlock&&T.zl==null)T.zl=0;}else{T.zoom=1;T.zlock=false;T.zl=null;}}$('#library').hidden=true;$('#editor').hidden=false;updateBar();updateOpts();buildViews();stage.scrollTop=0;stage.scrollLeft=0;backToPlace();swapPlaced();}
+async function closeNotebook(quiet){remPlace(true);plOk=false;closeNote();hideRuler();stopRead();hitQ='';sGen++;if(focusOn)setFocus(false);commitText();clearSel();clearTimeout(saveTimer);await flush();if(nbTouched&&nb)await makeCover(nb);nbTouched=false;io.disconnect();views.clear();pagesEl.textContent='';nb=null;$('#editor').hidden=true;$('#library').hidden=false;if(Sync.stale){Sync.stale=false;await loadLib();}renderLib();if(quiet)return;if(Sync.valid())Sync.run();else if(Sync.on())Sync.silent();}
 
 /* ---------- PDFs: kept as one file, each page drawn from it when needed ---------- */
 const PDFS=new Map(),RAST=new Map();let pdfLib=null,rq=[],rbusy=false,thumbRedraw=null;
@@ -1533,7 +1540,7 @@ async function refreshOpen(ids){if(!nb)return;const key=i=>JSON.stringify(i);
  updateBar();}
 
 /* ---------- Google: lock screen + Drive sync ---------- */
-const APPV=70,CFG=window.QUIRE||{},GSI='https://accounts.google.com/gsi/client';
+const APPV=71,CFG=window.QUIRE||{},GSI='https://accounts.google.com/gsi/client';
 const unlocked=()=>{try{return localStorage.getItem('quire-unlocked')==='1';}catch(e){return false;}};
 function mergeLib(remote){const del=Object.assign({},remote.deleted,lib.deleted),by=new Map();
  for(const b of lib.notebooks)by.set(b.id,b);
