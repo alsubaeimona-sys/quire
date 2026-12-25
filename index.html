@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="light">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
@@ -12,7 +12,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Quire">
 <meta name="theme-color" content="#fff7f4" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#141211" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#fff7f4" media="(prefers-color-scheme: dark)">
 <style>body{margin:0}[hidden]{display:none!important}img{max-width:100%}</style>
 </head>
 <body>
@@ -348,7 +348,7 @@ const ICON={
 const ico=n=>'<svg viewBox="0 0 24 24"><path d="'+ICON[n]+'"/></svg>';
 
 /* ---------- preferences (per device) ---------- */
-const T={tool:'pen',pen:{k:'fountain',c:'#1b1f3b',w:2.2},hl:{c:'#ffd84d',w:16},er:{mode:'stroke',w:12},sh:{k:'rect'},tape:{c:'#f2b8c6'},finger:false,zoom:1,allPages:false,zlock:false,zx:0,zl:null,nz:{},np:{},scr:{on:'yes'},rd:{r:'1',v:'nat'},mini:{tools:['pen','hl','er','undo'],pos:'tr',colors:false},ntm:'t',stk:{r:[]}};
+const T={tool:'pen',pen:{k:'fountain',c:'#1b1f3b',w:2.2},hl:{c:'#ffd84d',w:16},er:{mode:'stroke',w:12},sh:{k:'rect'},tape:{c:'#f2b8c6'},finger:false,zoom:1,allPages:false,zlock:false,zx:0,zl:null,nz:{},np:{},scr:{on:'yes'},rd:{r:'1',v:'nat'},mini:{tools:['pen','hl','er','undo'],pos:'tr',colors:false},bar:{hide:['sh','img']},ntm:'t',stk:{r:[]}};
 /* a setting whose starting value is null (zl) must not go through Object.assign: that threw, and every setting after it was silently dropped */
 try{const p=JSON.parse(localStorage.getItem('quire-prefs')||'null');if(p)for(const k in T)if(k in p)T[k]=(T[k]&&typeof T[k]==='object'&&p[k]&&typeof p[k]==='object')?Object.assign(T[k],p[k]):p[k];}catch(e){}
 const savePrefs=()=>{try{localStorage.setItem('quire-prefs',JSON.stringify(T));}catch(e){}};
@@ -766,7 +766,7 @@ function onUp(e){clearTimeout(holdT);
  if(!act||e.pointerId!==act.id)return;const a=act;act=null;const v=views.get(a.pid),pg=pages.get(a.pid);if(!v||!pg)return;
  const cancelled=e.type==='pointercancel';
  if(a.type==='draw'){clearOver(v);if(cancelled||!a.item.p.length)return;
-  if(T.scr.on==='yes'&&!a.rule&&a.item.k!=='hl'&&scratchErase(pg,a.item)){render(a.pid);markDirty(pg);return;}
+  if(!a.rule&&a.item.k!=='hl'&&scratchErase(pg,a.item)){render(a.pid);markDirty(pg);return;}
   pushUndo(pg);pg.items.push(a.item);
   if(a.item.k==='hl'||pg.items.some(i=>i.t==='tp'))render(a.pid);else{const c=v.base.getContext('2d');setT(c,v,pg);drawStroke(c,a.item,(PAPERS[pg.paper]||PAPERS.white).dark);}
   markDirty(pg);}
@@ -781,7 +781,7 @@ function onUp(e){clearTimeout(holdT);
  else if(a.type==='text'){if(cancelled)return;const q=a.start;let hit=null;for(let i=pg.items.length-1;i>=0;i--){const it=pg.items[i];if(it.t==='tx'&&hitItem(it,q.x,q.y,2)){hit=it;break;}}
   if(hit)openText(a.pid,hit,false);else{const maxW=pg.w+pg.m[2]-q.x-8;openText(a.pid,{t:'tx',x:q.x,y:q.y-9,w:clamp(maxW,90,300),s:16,c:T.pen.c,text:''},true);}}
  else if(a.type==='lasso'){clearOver(v);const P=a.pts;let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;for(const p of P){x0=Math.min(x0,p.x);y0=Math.min(y0,p.y);x1=Math.max(x1,p.x);y1=Math.max(y1,p.y);}
-  if(x1-x0<5&&y1-y0<5){const q=P[0];for(let i=pg.items.length-1;i>=0;i--){const it=pg.items[i];if(hitItem(it,q.x,q.y,4)){setSel(a.pid,[it]);break;}}return;}
+  if(x1-x0<5&&y1-y0<5){const q=P[0];for(let i=pg.items.length-1;i>=0;i--){const it=pg.items[i];if(hitItem(it,q.x,q.y,4)){if(it.t==='tx'&&it.from)goSource(it.from);else setSel(a.pid,[it]);break;}}return;}   // a tap on a link follows it; draw a loop around it to pick it up
   const got=pg.items.filter(it=>{if(it.t==='s'){const p=it.p,n=p.length/3,st=Math.max(1,Math.floor(n/24));let inn=0,tot=0;for(let i=0;i<n;i+=st){tot++;if(inPoly(p[i*3]/10,p[i*3+1]/10,P))inn++;}return inn/tot>.5;}const b=bbox(it);return inPoly((b.x0+b.x1)/2,(b.y0+b.y1)/2,P);});
   setSel(a.pid,got);}
  else if(a.type==='xf'){if(!a.pushed)return;
@@ -855,13 +855,13 @@ const TOOLS=[['pen','Pen'],['hl','Highlighter'],['er','Eraser'],['lasso','Lasso:
 function tbtn(a,icon,label,on,dis){return '<button class="tb'+(on?' on':'')+'" data-b="'+a+'" aria-label="'+label+'" title="'+label+'"'+(dis?' disabled':'')+'>'+ico(icon)+'</button>';}
 function updateBar(){if(!nb)return;if(T.tool==='laser'||T.tool==='tape')T.tool='pen';const n=nb.pages.indexOf(cur)+1;
  bar.innerHTML=tbtn('back','back','Back to notebooks')+'<span id="nbTitle"></span><span class="sep"></span>'+
-  tbtn('undo','undo','Undo',false,!undo.length)+tbtn('redo','redo','Redo',false,!redo.length)+'<span class="sep"></span>'+
-  TOOLS.map(t=>tbtn('tool:'+t[0],t[0],t[1],T.tool===t[0])+(t[0]==='img'?tbtn('stk','stk','Stickers'):'')).join('')+'<span class="grow"></span><button id="status" data-b="sync" title="Sync status. Tap to sync now."></button>'+
-  tbtn('marks','marks','Bookmarks',isMarked(cur))+tbtn('search','search','Search for a word in this notebook')+'<button class="tb wide" data-b="margins" title="Margins">'+ico('margins')+'Margins</button>'+
-  '<button class="tb wide" data-b="pages" title="Pages">'+ico('pages')+(n||1)+' / '+nb.pages.length+'</button>'+
-  '<button class="tb wide" data-b="zoom" title="Zoom">'+(Math.round(T.zoom*100)+'%'+(T.zlock?', locked':''))+'</button>'+
-  tbtn('ruler','ruler','Ruler: draw next to its edge for a straight line',R.on)+tbtn('finger','finger',T.finger?'Finger draws (on). Two fingers scroll and zoom.':'Draw with a finger (off). Pencil always draws.',T.finger)+
-  tbtn('focus','focus','Full screen with a small toolbar')+tbtn('more','more','Page and paper options');
+  (barOn('undo')?tbtn('undo','undo','Undo',false,!undo.length):'')+(barOn('redo')?tbtn('redo','redo','Redo',false,!redo.length):'')+(barOn('undo')||barOn('redo')?'<span class="sep"></span>':'')+
+  TOOLS.map(t=>(barOn(t[0])?tbtn('tool:'+t[0],t[0],t[1],T.tool===t[0]):'')+(t[0]==='img'&&barOn('stk')?tbtn('stk','stk','Stickers'):'')).join('')+'<span class="grow"></span><button id="status" data-b="sync" title="Sync status. Tap to sync now."></button>'+
+  (barOn('marks')?tbtn('marks','marks','Bookmarks',isMarked(cur)):'')+(barOn('search')?tbtn('search','search','Search for a word in this notebook'):'')+(barOn('margins')?'<button class="tb wide" data-b="margins" title="Margins">'+ico('margins')+'Margins</button>':'')+
+  (barOn('pages')?'<button class="tb wide" data-b="pages" title="Pages">'+ico('pages')+(n||1)+' / '+nb.pages.length+'</button>':'')+
+  (barOn('zoom')?'<button class="tb wide" data-b="zoom" title="Zoom">'+(Math.round(T.zoom*100)+'%'+(T.zlock?', locked':''))+'</button>':'')+
+  (barOn('ruler')?tbtn('ruler','ruler','Ruler: draw next to its edge for a straight line',R.on):'')+(barOn('finger')?tbtn('finger','finger',T.finger?'Finger draws (on). Two fingers scroll and zoom.':'Draw with a finger (off). Pencil always draws.',T.finger):'')+
+  (barOn('focus')?tbtn('focus','focus','Full screen with a small toolbar'):'')+tbtn('more','more','Page, paper and toolbar options');
  $('#nbTitle').textContent=nb.title;setStatus(dirty.size||libDirty||flushing?'saving':'saved');
  $('#editor').classList.toggle('finger',T.finger);$('#editor').classList.toggle('zoomed',T.zoom>1.01);$('#editor').classList.toggle('seltext',T.tool==='seltext');syncText();
  const mini=$('#mini'),mc=T.mini;if(!mc.lis){mc.lis=1;if(!mc.tools.includes('listen'))mc.tools.push('listen');savePrefs();}   // show the new Listen button once; she can untick it after
@@ -870,6 +870,12 @@ function updateBar(){if(!nb)return;if(T.tool==='laser'||T.tool==='tape')T.tool='
   (mc.colors?PEN_COLORS.slice(0,5).map(c=>'<button class="sw'+(c===(T.tool==='hl'?T.hl.c:T.pen.c)?' on':'')+'" style="background:'+c+'" data-mc="'+c+'" aria-label="Color '+c+'"></button>').join(''):'')+
   '<span class="msep"></span>'+tbtn('minicfg','more','Choose what this toolbar shows')+tbtn('focus','focus','Leave full screen');}
 const MINI=[['pen','Pen'],['hl','Highlighter'],['er','Eraser'],['lasso','Lasso'],['sh','Shapes'],['tx','Text box'],['stk','Stickers'],['clip','Clip to a notebook'],['seltext','Select text'],['listen','Listen from this page'],['undo','Undo'],['redo','Redo'],['ruler','Ruler'],['search','Search'],['marks','Bookmarks'],['margins','Margins'],['pages','Pages']];
+/* the main toolbar shows only what she ticks (T.bar.hide lists what is hidden, so a tool added later shows by default). The chooser sits in the ... menu, which always shows. */
+const BARX=[['pen','Pen'],['hl','Highlighter'],['er','Eraser'],['lasso','Lasso'],['sh','Shapes'],['tx','Text box'],['img','Add a picture'],['stk','Stickers'],['clip','Clip to a notebook'],['seltext','Select text'],['undo','Undo'],['redo','Redo'],['marks','Bookmarks'],['search','Search'],['margins','Margins'],['pages','Pages'],['zoom','Zoom'],['ruler','Ruler'],['finger','Draw with a finger'],['focus','Full screen']];
+function barOn(k){const h=T.bar&&T.bar.hide;return!(Array.isArray(h)&&h.includes(k));}
+async function barConfig(){const r=await ask('<h2>Toolbar</h2><p>Tick what the toolbar shows. Anything unticked is hidden until you tick it again here.</p><div class="pick two">'+BARX.map(x=>'<label><input type="checkbox" name="b_'+x[0]+'"'+(barOn(x[0])?' checked':'')+'><span>'+x[1]+'</span></label>').join('')+
+  '</div><div class="acts"><button class="btn" data-m="no">Cancel</button><button class="btn pri" data-m="ok">Done</button></div>');
+ if(!r)return;T.bar={hide:BARX.map(x=>x[0]).filter(k=>!r['b_'+k])};if(!barOn(T.tool)&&barOn('pen'))T.tool='pen';savePrefs();updateBar();updateOpts();}
 async function miniConfig(){const mc=T.mini,POS=[['tr','Top right'],['tl','Top left'],['br','Bottom right'],['bl','Bottom left'],['rv','Right side, stacked'],['lv','Left side, stacked']];
  const r=await ask('<h2>Full-screen toolbar</h2><p>Pick what the small toolbar shows and where it sits.</p><div class="pick two">'+MINI.map(x=>'<label><input type="checkbox" name="t_'+x[0]+'"'+(mc.tools.includes(x[0])?' checked':'')+'><span>'+x[1]+'</span></label>').join('')+
   '<label><input type="checkbox" name="colors"'+(mc.colors?' checked':'')+'><span>Five pen colors</span></label></div><label>Where it sits</label><div class="pick two">'+POS.map(x=>'<label><input type="radio" name="pos" value="'+x[0]+'"'+(mc.pos===x[0]?' checked':'')+'><span>'+x[1]+'</span></label>').join('')+
@@ -880,7 +886,7 @@ function swatches(list,cur,key){return list.map(c=>'<button class="sw'+(c===cur?
 function dots(list,cur,key,scale){return list.map(w=>'<button class="dot'+(w===cur?' on':'')+'" data-o="'+key+'" data-v="'+w+'" aria-label="Thickness '+w+'"><i style="width:'+Math.max(2,w*scale)+'px;height:'+Math.max(2,w*scale)+'px"></i></button>').join('');}
 function seg(list,cur,key){return '<span class="seg">'+list.map(o=>'<button class="'+(o[0]===cur?'on':'')+'" data-o="'+key+'" data-v="'+o[0]+'">'+o[1]+'</button>').join('')+'</span>';}
 function updateOpts(){if(T.tool==='laser'||T.tool==='tape')T.tool='pen';const t=T.tool;let h='';
- if(t==='pen')h=seg([['fountain','Fountain'],['ball','Ball'],['brush','Brush']],T.pen.k,'pen.k')+swatches(PEN_COLORS,T.pen.c,'pen.c')+dots([.7,1.2,2.2,3.6,6],T.pen.w,'pen.w',3)+seg([['yes','Scratch out to erase'],['no','Off']],T.scr.on,'scr.on');
+ if(t==='pen')h=seg([['fountain','Fountain'],['ball','Ball'],['brush','Brush']],T.pen.k,'pen.k')+swatches(PEN_COLORS,T.pen.c,'pen.c')+dots([.7,1.2,2.2,3.6,6],T.pen.w,'pen.w',3);
  else if(t==='hl')h=swatches(HL_COLORS,T.hl.c,'hl.c')+dots([10,16,24],T.hl.w,'hl.w',.8);
  else if(t==='er')h=seg([['stroke','Whole stroke'],['precise','Precise']],T.er.mode,'er.mode')+dots([6,12,24,48],T.er.w,'er.w',.45)+'<span class="lbl">Text and pictures are safe from the eraser</span>';
  else if(t==='sh')h=seg([['rect','Rectangle'],['ellipse','Ellipse'],['line','Line'],['arrow','Arrow']],T.sh.k,'sh.k')+swatches(PEN_COLORS,T.pen.c,'pen.c')+dots([.7,1.2,2.2,3.6,6],T.pen.w,'pen.w',3);
@@ -983,13 +989,13 @@ function marksPop(anchor){const ord=id=>nb.pages.indexOf(id),ms=(nb.marks||[]).f
  // the first words of each bookmarked page, so she can tell them apart
  pop.querySelectorAll('span[data-s]').forEach(async el=>{const pg=pages.get(el.dataset.s);if(!pg)return;try{const d=await readData(pg),t=((d.typed||'')+' '+(d.str||'')).replace(/\s+/g,' ').trim();if(el.isConnected)el.textContent=t?t.slice(0,90)+(t.length>90?'…':''):'';}catch(e){}});}
 function morePop(anchor){const pg=pages.get(cur);if(!pg)return;const i=nb.pages.indexOf(cur);
- openPop(anchor,'<div class="menu"><button data-a="add">Add a page below</button><button data-a="dup">Duplicate this page</button>'+
+ openPop(anchor,'<div class="menu"><button data-a="barcfg">Choose what the toolbar shows</button><hr><button data-a="add">Add a page below</button><button data-a="dup">Duplicate this page</button>'+
   (i>0?'<button data-a="up">Move page up</button>':'')+(i<nb.pages.length-1?'<button data-a="down">Move page down</button>':'')+
   '<hr><span class="lbl" style="padding:4px 12px">Paper</span>'+(pg.bg||pg.pf?'':'<div class="row" style="padding:0 8px">'+TPLS.map(t=>'<button class="btn" data-a="tpl:'+t[0]+'" style="'+(pg.tpl===t[0]?'box-shadow:inset 0 0 0 1.5px var(--accent)':'')+'">'+t[1]+'</button>').join('')+'</div>')+
   '<div class="row" style="padding:0 8px 4px">'+[['white','White'],['cream','Cream'],['dark','Dark']].map(t=>'<button class="btn" data-a="paper:'+t[0]+'" style="'+(pg.paper===t[0]?'box-shadow:inset 0 0 0 1.5px var(--accent)':'')+'">'+t[1]+'</button>').join('')+'</div><hr>'+
   '<button data-a="png">Share this page as a picture</button>'+
   '<button data-a="clear">Erase everything on this page</button><button data-a="del" style="color:var(--danger)">Delete this page</button></div>',async a=>{
-  closePop();commitText();
+  closePop();commitText();if(a==='barcfg'){barConfig();return;}
   if(a==='add'){const p=newPage(pg);pages.set(p.id,p);nb.pages.splice(i+1,0,p.id);dirty.add(p.id);afterStructure(p.id);}
   else if(a==='dup'){const p=Object.assign(newPage(pg),{w:pg.w,h:pg.h,bg:pg.bg,pf:pg.pf,pi:pg.pi,items:pg.items.slice()});pages.set(p.id,p);nb.pages.splice(i+1,0,p.id);dirty.add(p.id);afterStructure(p.id);}
   else if(a==='up'||a==='down'){const j=a==='up'?i-1:i+1;nb.pages.splice(i,1);nb.pages.splice(j,0,cur);afterStructure(cur);}
@@ -1567,6 +1573,8 @@ selbar.addEventListener('click',async e=>{const b=e.target.closest('[data-x]'),z
   if(!rows.length)return;const n={id:uid(),p:z.pid,q:z.text.slice(0,600),r:rows.slice(0,60).map(a=>a.map(k=>Math.round(k*10)/10)),t:'',k:[],at:Date.now()};
   nb.notes=(nb.notes||[]).concat([n]);saveNotes();selbar.hidden=true;window.getSelection().removeAllRanges();noteLayer(v,pg);openNote(n.id);}
  else{selbar.hidden=true;const pg=pages.get(z.pid);if(pg)sendText(z.text,pg);}});
+pagesEl.addEventListener('click',e=>{if(!nb||T.tool!=='seltext'||!e.target.closest)return;const pe=e.target.closest('.pg');if(!pe)return;const z=window.getSelection();if(z&&!z.isCollapsed)return;   // Select text: the page's drawing layer takes no taps, so a link is followed here
+ const pid=pe.dataset.id,pg=pages.get(pid),v=views.get(pid);if(!pg||!v||!v.over)return;const q=toPage(e,v,pg),lk=pg.items.slice().reverse().find(i=>i.t==='tx'&&i.from&&hitItem(i,q.x,q.y,3));if(lk){e.stopPropagation();goSource(lk.from);}},true);
 pagesEl.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('.ntb');if(b){e.stopPropagation();openNote(b.dataset.n);}},true);
 /* after a sync brings in pages of the notebook that is open, show them without dropping anything being written */
 async function refreshOpen(ids){if(!nb)return;const key=i=>JSON.stringify(i);
@@ -1580,7 +1588,7 @@ async function refreshOpen(ids){if(!nb)return;const key=i=>JSON.stringify(i);
  updateBar();}
 
 /* ---------- Google: lock screen + Drive sync ---------- */
-const APPV=73,CFG=window.QUIRE||{},GSI='https://accounts.google.com/gsi/client';
+const APPV=74,CFG=window.QUIRE||{},GSI='https://accounts.google.com/gsi/client';
 const unlocked=()=>{try{return localStorage.getItem('quire-unlocked')==='1';}catch(e){return false;}};
 function mergeLib(remote){const del=Object.assign({},remote.deleted,lib.deleted),by=new Map();
  for(const b of lib.notebooks)by.set(b.id,b);
