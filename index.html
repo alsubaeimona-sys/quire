@@ -11,8 +11,8 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Quire">
-<meta name="theme-color" content="#fbfcfb" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#222928" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#fff7f4" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#141211" media="(prefers-color-scheme: dark)">
 <style>body{margin:0}[hidden]{display:none!important}img{max-width:100%}</style>
 </head>
 <body>
@@ -241,6 +241,46 @@ body.playing #toast{bottom:calc(84px + env(safe-area-inset-bottom,0px))}
 #dragGhost{position:fixed;left:0;top:0;z-index:80;pointer-events:none;opacity:.92;margin:0;filter:drop-shadow(0 12px 20px rgba(0,0,0,.28))}
 .cover.folder.drop,#crumbBack.drop{outline:3px solid var(--accent);outline-offset:3px}
 #toast{position:fixed;left:50%;bottom:calc(24px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);z-index:50;background:var(--ink);color:var(--chrome);padding:10px 16px;border-radius:10px;font-size:14px;max-width:calc(100vw - 32px);box-shadow:var(--shadow)}
+/* ===== Look (v73, Dec 25 2026): after worksinprogress.co, kept minimal. Cream page, black hairlines, square corners, typewriter labels, serif titles, no shadows.
+   Everything here only overrides the rules above. Delete this block to get the old look back. Typed text ON a page stays in Figtree, so pages look the same as before. ===== */
+:root{--desk:#fff7f4;--chrome:#fff7f4;--line:#121212;--ink:#121212;--muted:#6b625e;--accent:#121212;--accent-ink:#fff7f4;--soft:#f1e6e1;--danger:#b8102c;--shadow:none;--hair:#d8cdc8;--ui:ui-monospace,"SF Mono",SFMono-Regular,Menlo,Consolas,monospace;--display:"Iowan Old Style","Palatino","Palatino Linotype","Book Antiqua",Georgia,serif;--page:Figtree,-apple-system,BlinkMacSystemFont,sans-serif}
+@media (prefers-color-scheme: dark){ :root:not([data-theme="light"]){--desk:#141211;--chrome:#141211;--line:#e9e0db;--ink:#f3ece8;--muted:#a89e99;--accent:#f3ece8;--accent-ink:#141211;--soft:#27221f;--danger:#ff8a80;--shadow:none;--hair:#3b3430;color-scheme:dark} }
+:root[data-theme="dark"]{--desk:#141211;--chrome:#141211;--line:#e9e0db;--ink:#f3ece8;--muted:#a89e99;--accent:#f3ece8;--accent-ink:#141211;--soft:#27221f;--danger:#ff8a80;--shadow:none;--hair:#3b3430;color-scheme:dark}
+body{font-size:14px;-webkit-font-smoothing:antialiased}
+.btn,.tb,.seg,.seg button,.selmenu,.selmenu button,#pop,.menu button,.mrow button,#modal .card,#modal input[type=text],#modal select,#mini,.pick label,.pill,#libQ,#sq,.sres button,#here,#player,#player button,#selbar,#selbar button,#toast,.cover,.nb.pic .cover,.cover.folder,.cover.folder::before,.ntm,.ntm button,#ntT,#ntC,#npanel .npb,.bmrow button,.bmx,.stks button,.stkp,.stkp label,.dot,.nbmeta button,#syncBar,.edge,.covers span,.thumbs canvas{border-radius:0}
+.btn{background:transparent;border:1px solid var(--line);font-size:13px;font-weight:400;padding:8px 12px}
+.btn.pri{background:var(--ink);color:var(--desk)}
+.btn.warn{border-color:var(--danger)}
+.tb.wide{font-weight:400}
+.libhead{border-bottom:1px solid var(--line);padding-bottom:16px;margin-bottom:22px}
+.libhead h1{letter-spacing:0;font-size:36px}
+.libhead p{font-size:12px}
+#crumb b,#pop h3,#modal h2,#npanel h3,.empty b,#nbTitle{font-family:var(--display);font-weight:700;letter-spacing:0}
+.cover{box-shadow:none;border:1px solid var(--line);border-top:6px solid var(--bar,#f4d06f);padding-left:12px}
+.cover:not(.folder)::before{display:none}
+.cover span{font-weight:700;text-shadow:none}
+.shelf .nb:nth-child(4n+2) .cover{--bar:#cee0dc}.shelf .nb:nth-child(4n+3) .cover{--bar:#f8e6ea}.shelf .nb:nth-child(4n) .cover{--bar:#d8d9f1}
+.cover.folder{box-shadow:none;border:1px solid var(--line)}
+.cover.folder::before{border-color:var(--line);top:-16px}
+.nbt{font-family:var(--display);font-weight:700;font-size:15px}
+.nbmeta{font-size:12px}
+.seg,.ntm{background:none;border:1px solid var(--line);padding:0;gap:0}
+.seg button,.ntm button{font-weight:400}
+.seg button.on,.ntm button.on{background:var(--ink);color:var(--desk);box-shadow:none}
+.dot.on{background:none;box-shadow:inset 0 0 0 1px var(--line)}
+.sheet{box-shadow:0 0 0 1px var(--hair)}
+.sheet textarea{font-family:var(--page)}
+.edge{box-shadow:none}
+.selmenu button,#selbar button,#player button{font-weight:400}
+#modal .card{border:1px solid var(--line);padding:24px}
+#modal input[type=text],#modal select,#libQ,#sq{background:var(--desk)}
+.pill{background:none;border:1px solid var(--line);font-weight:400;padding:7px 12px}
+.pick label{background:none;border:1px solid var(--hair)}
+.stkp{background:none;border:1px solid var(--hair)}
+#syncBar{height:3px}
+.sres mark{border-radius:0}
+#dragGhost{filter:none}
+#libQ,#sq{font-family:var(--ui)}
 </style>
 
 <div id="app">
@@ -1540,7 +1580,7 @@ async function refreshOpen(ids){if(!nb)return;const key=i=>JSON.stringify(i);
  updateBar();}
 
 /* ---------- Google: lock screen + Drive sync ---------- */
-const APPV=72,CFG=window.QUIRE||{},GSI='https://accounts.google.com/gsi/client';
+const APPV=73,CFG=window.QUIRE||{},GSI='https://accounts.google.com/gsi/client';
 const unlocked=()=>{try{return localStorage.getItem('quire-unlocked')==='1';}catch(e){return false;}};
 function mergeLib(remote){const del=Object.assign({},remote.deleted,lib.deleted),by=new Map();
  for(const b of lib.notebooks)by.set(b.id,b);
