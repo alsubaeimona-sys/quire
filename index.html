@@ -1340,7 +1340,8 @@ async function pumpRaster(){if(rbusy)return;rbusy=true;
   try{const doc=await loadPdf(j.pf),page=await doc.getPage(j.pi),vp=page.getViewport({scale:j.want}),c=document.createElement('canvas');c.width=Math.ceil(vp.width);c.height=Math.ceil(vp.height);
    const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);await page.render({canvasContext:x,viewport:vp}).promise;
    if(r.c)r.c.width=r.c.height=0;r.c=c;r.k=j.want;
-   for(const[suffix,max]of[[':t',120],['',6]]){const all=[...RAST].filter(([k,v])=>v.c&&k.endsWith(':t')===(suffix===':t')).sort((a,b)=>a[1].t-b[1].t);while(all.length>max){const[k,v]=all.shift();v.c.width=v.c.height=0;RAST.delete(k);}}
+   {const keep=new Set();for(const[id,v]of views){const p=pages.get(id);if(v.live&&p&&p.pf)keep.add(p.pf+':'+p.pi);}   // v83: never drop the picture of a page that is on screen. Zoomed out, more than 6 pages show at once, and dropping one made it reload and push out another, on and on (the screen pulsed).
+    for(const[suffix,max]of[[':t',120],['',6]]){const all=[...RAST].filter(([k,v])=>v.c&&k.endsWith(':t')===(suffix===':t')).sort((a,b)=>a[1].t-b[1].t);let n=all.length;for(const[k,v]of all){if(n<=max)break;if(keep.has(k))continue;v.c.width=v.c.height=0;RAST.delete(k);n--;}}}
    renderAllSoon();if(thumbRedraw)thumbRedraw();}
   catch(e){r.want=0;}}
  rbusy=false;}
@@ -1639,7 +1640,7 @@ async function refreshOpen(ids){if(!nb)return;const key=i=>JSON.stringify(i);
  updateBar();}
 
 /* ---------- Google: lock screen + Drive sync ---------- */
-const APPV=82,CFG=window.QUIRE||{},GSI='https://accounts.google.com/gsi/client';
+const APPV=83,CFG=window.QUIRE||{},GSI='https://accounts.google.com/gsi/client';
 const unlocked=()=>{try{return localStorage.getItem('quire-unlocked')==='1';}catch(e){return false;}};
 function mergeLib(remote){const del=Object.assign({},remote.deleted,lib.deleted),by=new Map();
  for(const b of lib.notebooks)by.set(b.id,b);
