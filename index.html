@@ -205,6 +205,7 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid 
 .textLayer{position:absolute;z-index:2;overflow:hidden;line-height:1;text-align:initial;opacity:.3;-webkit-text-size-adjust:none;text-size-adjust:none;transform-origin:0 0;-webkit-user-select:text;user-select:text;-webkit-touch-callout:default}
 .textLayer span,.textLayer br{color:transparent;position:absolute;white-space:pre;cursor:text;transform-origin:0% 0%;-webkit-user-select:text;user-select:text}
 .textLayer span.markedContent{top:0;height:0}
+.textLayer.txl{overflow:visible}
 .textLayer[data-main-rotation="90"]{transform:rotate(90deg) translateY(-100%)}.textLayer[data-main-rotation="180"]{transform:rotate(180deg) translate(-100%,-100%)}.textLayer[data-main-rotation="270"]{transform:rotate(270deg) translateX(-100%)}
 .textLayer ::selection{background:#1b62ff}
 .textLayer .endOfContent{display:block;position:absolute;inset:100% 0 0;z-index:-1;cursor:default;-webkit-user-select:none;user-select:none}
@@ -542,7 +543,12 @@ function renderSoon(pid){rafSet.add(pid);if(rafOne)return;rafOne=requestAnimatio
 
 /* ---------- page views ---------- */
 function placeText(v,pg){v.tl.style.left=pg.m[0]*v.S+'px';v.tl.style.top=pg.m[1]*v.S+'px';v.tl.style.setProperty('--scale-factor',v.S);}
-function syncText(){for(const[id,v]of views){const pg=pages.get(id),want=(T.tool==='seltext'||RD.on)&&v.live&&pg&&pg.pf;
+function txLayer(v,pg,txs){if(v.tl)v.tl.remove();const d=document.createElement('div');d.className='textLayer txl';v.tl=d;   // typed notes (Commonplace and the like) get the same pick-up-able layer a book page has
+ for(const it of txs){const L=textLines(it);for(let i=0;i<L.length;i++){if(!L[i])continue;const sp=document.createElement('span');sp.textContent=L[i]+' ';
+   sp.style.cssText='left:calc(var(--scale-factor)*'+it.x+'px);top:calc(var(--scale-factor)*'+(it.y+i*it.s*1.3)+'px);font-size:calc(var(--scale-factor)*'+it.s+'px);line-height:1.3;font-family:Figtree,-apple-system,BlinkMacSystemFont,sans-serif';d.appendChild(sp);}}
+ v.sheet.appendChild(d);placeText(v,pg);}
+function syncText(){for(const[id,v]of views){const pg=pages.get(id),txs=T.tool==='seltext'&&v.live&&pg&&!pg.pf?pg.items.filter(i=>i.t==='tx'&&i.text):null,want=(T.tool==='seltext'||RD.on)&&v.live&&pg&&pg.pf;
+  if(txs&&txs.length){txLayer(v,pg,txs);continue;}
   if(!want){if(v.tl){v.tl.remove();v.tl=null;v.el.querySelectorAll('.qhl').forEach(x=>x.remove());}continue;}
   if(v.tl){placeText(v,pg);continue;}
   const div=document.createElement('div');div.className='textLayer';v.tl=div;v.sheet.appendChild(div);placeText(v,pg);
@@ -1626,7 +1632,7 @@ selbar.addEventListener('click',async e=>{const b=e.target.closest('[data-x]'),z
   nb.notes=(nb.notes||[]).concat([n]);saveNotes();selbar.hidden=true;window.getSelection().removeAllRanges();noteLayer(v,pg);openNote(n.id);}
  else{selbar.hidden=true;const pg=pages.get(z.pid);if(pg)sendText(z.text,pg);}});
 pagesEl.addEventListener('click',e=>{if(!nb||T.tool!=='seltext'||!e.target.closest)return;const pe=e.target.closest('.pg');if(!pe)return;const z=window.getSelection();if(z&&!z.isCollapsed)return;   // Select text: the page's drawing layer takes no taps, so a link is followed here
- const pid=pe.dataset.id,pg=pages.get(pid),v=views.get(pid);if(!pg||!v||!v.over)return;const q=toPage(e,v,pg),lk=pg.items.slice().reverse().find(i=>i.t==='tx'&&i.from&&hitItem(i,q.x,q.y,3));if(lk){e.stopPropagation();goSource(lk.from);}},true);
+ const pid=pe.dataset.id,pg=pages.get(pid),v=views.get(pid);if(!pg||!v||!v.over)return;const q=toPage(e,v,pg),lk=pg.items.slice().reverse().find(i=>i.t==='tx'&&i.from&&/^↗/.test(i.text)&&hitItem(i,q.x,q.y,3));if(lk){e.stopPropagation();goSource(lk.from);}},true);
 pagesEl.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('.ntb');if(b){e.stopPropagation();openNote(b.dataset.n);}},true);
 /* after a sync brings in pages of the notebook that is open, show them without dropping anything being written */
 async function refreshOpen(ids){if(!nb)return;const key=i=>JSON.stringify(i);
@@ -1640,7 +1646,7 @@ async function refreshOpen(ids){if(!nb)return;const key=i=>JSON.stringify(i);
  updateBar();}
 
 /* ---------- Google: lock screen + Drive sync ---------- */
-const APPV=83,CFG=window.QUIRE||{},GSI='https://accounts.google.com/gsi/client';
+const APPV=84,CFG=window.QUIRE||{},GSI='https://accounts.google.com/gsi/client';
 const unlocked=()=>{try{return localStorage.getItem('quire-unlocked')==='1';}catch(e){return false;}};
 function mergeLib(remote){const del=Object.assign({},remote.deleted,lib.deleted),by=new Map();
  for(const b of lib.notebooks)by.set(b.id,b);
