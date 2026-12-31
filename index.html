@@ -60,6 +60,9 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid 
 .bar,.opts{background:var(--chrome);border-bottom:1px solid var(--line);display:flex;align-items:center;gap:4px;overflow-x:auto;scrollbar-width:none;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));flex:none}
 .bar::-webkit-scrollbar,.opts::-webkit-scrollbar{display:none}
 .bar{padding-block:6px}
+/* v87: opened from the Home Screen, iPad puts its three window dots over the top left corner. They sat on the back arrow. */
+html.winctl #bar{padding-left:72px}
+html.winctl #mini.tl{left:72px}
 .opts{padding-block:5px;min-height:44px;gap:10px}
 .tb{width:40px;height:40px;border-radius:10px;display:grid;place-items:center;flex:none;color:var(--muted)}
 .tb svg{width:23px;height:23px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
@@ -331,6 +334,7 @@ body{font-size:14px;-webkit-font-smoothing:antialiased}
 <script src="config.js"></script>
 <script>
 (()=>{'use strict';
+if(navigator.standalone)document.documentElement.classList.add('winctl');
 const $=s=>document.querySelector(s);
 const uid=()=>Math.random().toString(36).slice(2,12);
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
@@ -489,7 +493,7 @@ function drawPaper(ctx,pg){
  ctx.fillStyle=P.bg;ctx.fillRect(x0,y0,x1-x0,y1-y0);
  if(pg.bg){const im=getImg(pg.bg);if(im)ctx.drawImage(im,0,0,W,H);else{ctx.fillStyle='rgba(128,140,150,.12)';ctx.fillRect(0,0,W,H);}
   if(l+t+r+b>0){ctx.strokeStyle=P.rule;ctx.lineWidth=.7;ctx.strokeRect(0,0,W,H);}return;}
- if(pg.pf){const z=getRaster(pg,Math.abs(ctx.getTransform().a));if(z)ctx.drawImage(z.c,0,0,W,H);else{ctx.fillStyle='#ffffff';ctx.fillRect(0,0,W,H);ctx.fillStyle='#9aa7ad';ctx.font='13px sans-serif';ctx.fillText('Loading page…',28,40);}
+ if(pg.pf){const z=getRaster(pg,Math.abs(ctx.getTransform().a));if(z)ctx.drawImage(z.c,0,0,W,H);else{ctx.fillStyle='#ffffff';ctx.fillRect(0,0,W,H);ctx.fillStyle='#9aa7ad';ctx.font='13px sans-serif';ctx.fillText(rastBad(pg)?'This page is slow to load. Still trying…':'Loading page…',28,40);}
   if(l+t+r+b>0){ctx.strokeStyle=P.rule;ctx.lineWidth=.7;ctx.strokeRect(0,0,W,H);}return;}
  ctx.strokeStyle=P.rule;ctx.fillStyle=P.rule;ctx.lineWidth=.7;ctx.beginPath();
  const tp=pg.tpl;
@@ -1340,17 +1344,27 @@ function blankFor(b,pid){const o={id:pid,nb:b.id,tpl:b.tpl||'blank',paper:b.pape
  if(b.pdf&&pid.startsWith(b.id+'_')){const i=+pid.slice(b.id.length+1),z=(b.pdf.x&&b.pdf.x[i])||[b.pdf.w,b.pdf.h];if(i>=1&&i<=b.pdf.n){o.pf=b.pdf.f;o.pi=i;o.w=z[0];o.h=z[1];o.tpl='blank';o.paper='white';}}return o;}
 function getRaster(pg,k){const thumb=k<.6,key=pg.pf+':'+pg.pi+(thumb?':t':''),want=thumb?.4:Math.min(k,4,Math.sqrt(5e6/(pg.w*pg.h)));let r=RAST.get(key);
  if(!r){r={c:null,k:0,want:0,t:0};RAST.set(key,r);}r.t=Date.now();
- if(r.k<want*.85&&r.want<want*.85){r.want=want;rq=rq.filter(j=>j.key!==key);rq.push({key,pf:pg.pf,pi:pg.pi,want});pumpRaster();}
+ if(r.bad&&Date.now()-r.bad>6000){r.bad=0;r.fail=0;}
+ if(!r.bad&&r.k<want*.85&&r.want<want*.85){r.want=want;rq=rq.filter(j=>j.key!==key);rq.push({key,pf:pg.pf,pi:pg.pi,want});pumpRaster();}
  return r.c?r:null;}
+function rastBad(pg){const a=RAST.get(pg.pf+':'+pg.pi),b=RAST.get(pg.pf+':'+pg.pi+':t');return!!((a&&a.bad)||(b&&b.bad));}
+const within=(p,ms)=>new Promise((res,rej)=>{const t=setTimeout(()=>rej(new Error('slow')),ms);Promise.resolve(p).then(v=>{clearTimeout(t);res(v);},e=>{clearTimeout(t);rej(e);});});
+// v87: a page could say "Loading page…" forever. Two ways: one drawing failed and nothing asked again, or the PDF reader stopped answering (iPad does that when memory is short) and every later page waited behind it.
+// Now each step has a time limit, a failed page is tried again (smaller the second time), and a reader that went silent is started fresh.
 async function pumpRaster(){if(rbusy)return;rbusy=true;
- while(rq.length){const j=rq.pop(),r=RAST.get(j.key);if(!r)continue;
-  try{const doc=await loadPdf(j.pf),page=await doc.getPage(j.pi),vp=page.getViewport({scale:j.want}),c=document.createElement('canvas');c.width=Math.ceil(vp.width);c.height=Math.ceil(vp.height);
-   const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);await page.render({canvasContext:x,viewport:vp}).promise;
-   if(r.c)r.c.width=r.c.height=0;r.c=c;r.k=j.want;
+ while(rq.length){const j=rq.pop(),r=RAST.get(j.key);if(!r)continue;let c=null,task=null;
+  try{const doc=await within(loadPdf(j.pf),30000),page=await within(doc.getPage(j.pi),6000),vp=page.getViewport({scale:j.want*(r.low?.5:1)});c=document.createElement('canvas');c.width=Math.ceil(vp.width);c.height=Math.ceil(vp.height);
+   const x=c.getContext('2d');if(!x)throw new Error('nocanvas');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);task=page.render({canvasContext:x,viewport:vp});await within(task.promise,20000);
+   if(r.c)r.c.width=r.c.height=0;r.c=c;r.k=j.want;r.fail=0;r.bad=0;
    {const keep=new Set();for(const[id,v]of views){const p=pages.get(id);if(v.live&&p&&p.pf)keep.add(p.pf+':'+p.pi);}   // v83: never drop the picture of a page that is on screen. Zoomed out, more than 6 pages show at once, and dropping one made it reload and push out another, on and on (the screen pulsed).
     for(const[suffix,max]of[[':t',120],['',6]]){const all=[...RAST].filter(([k,v])=>v.c&&k.endsWith(':t')===(suffix===':t')).sort((a,b)=>a[1].t-b[1].t);let n=all.length;for(const[k,v]of all){if(n<=max)break;if(keep.has(k))continue;v.c.width=v.c.height=0;RAST.delete(k);n--;}}}
    renderAllSoon();if(thumbRedraw)thumbRedraw();}
-  catch(e){r.want=0;}}
+  catch(e){r.want=0;r.fail=(r.fail||0)+1;if(task)try{task.cancel();}catch(_){}
+   if(c)c.width=c.height=0;
+   if(r.fail>=2)r.low=1;
+   if(e&&e.message==='slow'){const q=PDFS.get(j.pf);PDFS.delete(j.pf);if(q)q.then(d=>d.destroy&&d.destroy()).catch(()=>{});}
+   if(r.fail>=3){r.bad=Date.now();setTimeout(renderAllSoon,6500);}else setTimeout(renderAllSoon,400*r.fail);
+   renderAllSoon();}}
  rbusy=false;}
 function rasterNow(pg,k){return new Promise(res=>{let n=0;const t=setInterval(()=>{const z=getRaster(pg,k);if((z&&z.k>=Math.min(k,.4)*.85)||++n>60){clearInterval(t);res();}},150);});}
 
@@ -1647,7 +1661,7 @@ async function refreshOpen(ids){if(!nb)return;const key=i=>JSON.stringify(i);
  updateBar();}
 
 /* ---------- Google: lock screen + Drive sync ---------- */
-const APPV=86,CFG=window.QUIRE||{},GSI='https://accounts.google.com/gsi/client';
+const APPV=87,CFG=window.QUIRE||{},GSI='https://accounts.google.com/gsi/client';
 const unlocked=()=>{try{return localStorage.getItem('quire-unlocked')==='1';}catch(e){return false;}};
 function mergeLib(remote){const del=Object.assign({},remote.deleted,lib.deleted),by=new Map();
  for(const b of lib.notebooks)by.set(b.id,b);
