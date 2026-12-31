@@ -493,7 +493,7 @@ function drawPaper(ctx,pg){
  ctx.fillStyle=P.bg;ctx.fillRect(x0,y0,x1-x0,y1-y0);
  if(pg.bg){const im=getImg(pg.bg);if(im)ctx.drawImage(im,0,0,W,H);else{ctx.fillStyle='rgba(128,140,150,.12)';ctx.fillRect(0,0,W,H);}
   if(l+t+r+b>0){ctx.strokeStyle=P.rule;ctx.lineWidth=.7;ctx.strokeRect(0,0,W,H);}return;}
- if(pg.pf){const z=getRaster(pg,Math.abs(ctx.getTransform().a));if(z)ctx.drawImage(z.c,0,0,W,H);else{ctx.fillStyle='#ffffff';ctx.fillRect(0,0,W,H);ctx.fillStyle='#9aa7ad';ctx.font='13px sans-serif';ctx.fillText(rastBad(pg)?'This page is slow to load. Still trying…':'Loading page…',28,40);}
+ if(pg.pf){const z=getRaster(pg,Math.abs(ctx.getTransform().a));if(z)ctx.drawImage(z.c,0,0,W,H);else{ctx.fillStyle='#ffffff';ctx.fillRect(0,0,W,H);ctx.fillStyle='#9aa7ad';ctx.font='13px sans-serif';ctx.fillText(rastBad(pg)==='nofile'?'This book’s file is not on this iPad yet. Getting it from Drive. Keep Iqra open.':rastBad(pg)?'This page is slow to load. Still trying…':'Loading page…',28,40);}
   if(l+t+r+b>0){ctx.strokeStyle=P.rule;ctx.lineWidth=.7;ctx.strokeRect(0,0,W,H);}return;}
  ctx.strokeStyle=P.rule;ctx.fillStyle=P.rule;ctx.lineWidth=.7;ctx.beginPath();
  const tp=pg.tpl;
@@ -1339,7 +1339,8 @@ async function closeNotebook(quiet){backTo=null;backUI();remPlace(true);plOk=fal
 /* ---------- PDFs: kept as one file, each page drawn from it when needed ---------- */
 const PDFS=new Map(),RAST=new Map();let pdfLib=null,rq=[],rbusy=false,thumbRedraw=null;
 function ensurePdfJs(){return pdfLib||(pdfLib=loadScript('pdf.min.js').then(()=>{window.pdfjsLib.GlobalWorkerOptions.workerSrc='pdf.worker.min.js';return window.pdfjsLib;}).catch(e=>{pdfLib=null;throw e;}));}
-function loadPdf(f){let q=PDFS.get(f);if(!q){q=(async()=>{const r=await Store.get('f'+f);if(!r.exists)throw new Error('nofile');const L=await ensurePdfJs();return L.getDocument({data:new Uint8Array(r.data.buf.slice(0))}).promise;})();q.catch(()=>PDFS.delete(f));PDFS.set(f,q);}return q;}
+let needAt=0;function needFile(f){if(Date.now()-needAt<45000)return;needAt=Date.now();try{if(Sync.on()&&Sync.valid()&&!Sync.busy){const F=Sync.meta.files;if(F&&F['f'+f])F['f'+f].m='';Sync.run();}}catch(e){}}
+function loadPdf(f){let q=PDFS.get(f);if(!q){q=(async()=>{const r=await Store.get('f'+f);if(!r.exists||!r.data||!r.data.buf||!r.data.buf.byteLength){needFile(f);throw new Error('nofile');}const L=await ensurePdfJs();return L.getDocument({data:new Uint8Array(r.data.buf.slice(0))}).promise;})();q.catch(()=>PDFS.delete(f));PDFS.set(f,q);}return q;}
 function blankFor(b,pid){const o={id:pid,nb:b.id,tpl:b.tpl||'blank',paper:b.paper||'white',w:612,h:792,m:(b.m||[0,0,0,0]).slice(),bg:'',pf:'',pi:0,items:[],_n:1};
  if(b.pdf&&pid.startsWith(b.id+'_')){const i=+pid.slice(b.id.length+1),z=(b.pdf.x&&b.pdf.x[i])||[b.pdf.w,b.pdf.h];if(i>=1&&i<=b.pdf.n){o.pf=b.pdf.f;o.pi=i;o.w=z[0];o.h=z[1];o.tpl='blank';o.paper='white';}}return o;}
 function getRaster(pg,k){const thumb=k<.6,key=pg.pf+':'+pg.pi+(thumb?':t':''),want=thumb?.4:Math.min(k,4,Math.sqrt(5e6/(pg.w*pg.h)));let r=RAST.get(key);
@@ -1347,7 +1348,7 @@ function getRaster(pg,k){const thumb=k<.6,key=pg.pf+':'+pg.pi+(thumb?':t':''),wa
  if(r.bad&&Date.now()-r.bad>6000){r.bad=0;r.fail=0;}
  if(!r.bad&&r.k<want*.85&&r.want<want*.85){r.want=want;rq=rq.filter(j=>j.key!==key);rq.push({key,pf:pg.pf,pi:pg.pi,want});pumpRaster();}
  return r.c?r:null;}
-function rastBad(pg){const a=RAST.get(pg.pf+':'+pg.pi),b=RAST.get(pg.pf+':'+pg.pi+':t');return!!((a&&a.bad)||(b&&b.bad));}
+function rastBad(pg){const a=RAST.get(pg.pf+':'+pg.pi),b=RAST.get(pg.pf+':'+pg.pi+':t');return(a&&a.bad&&(a.err||1))||(b&&b.bad&&(b.err||1))||0;}
 const within=(p,ms)=>new Promise((res,rej)=>{const t=setTimeout(()=>rej(new Error('slow')),ms);Promise.resolve(p).then(v=>{clearTimeout(t);res(v);},e=>{clearTimeout(t);rej(e);});});
 // v87: a page could say "Loading page…" forever. Two ways: one drawing failed and nothing asked again, or the PDF reader stopped answering (iPad does that when memory is short) and every later page waited behind it.
 // Now each step has a time limit, a failed page is tried again (smaller the second time), and a reader that went silent is started fresh.
@@ -1359,7 +1360,7 @@ async function pumpRaster(){if(rbusy)return;rbusy=true;
    {const keep=new Set();for(const[id,v]of views){const p=pages.get(id);if(v.live&&p&&p.pf)keep.add(p.pf+':'+p.pi);}   // v83: never drop the picture of a page that is on screen. Zoomed out, more than 6 pages show at once, and dropping one made it reload and push out another, on and on (the screen pulsed).
     for(const[suffix,max]of[[':t',120],['',6]]){const all=[...RAST].filter(([k,v])=>v.c&&k.endsWith(':t')===(suffix===':t')).sort((a,b)=>a[1].t-b[1].t);let n=all.length;for(const[k,v]of all){if(n<=max)break;if(keep.has(k))continue;v.c.width=v.c.height=0;RAST.delete(k);n--;}}}
    renderAllSoon();if(thumbRedraw)thumbRedraw();}
-  catch(e){r.want=0;r.fail=(r.fail||0)+1;if(task)try{task.cancel();}catch(_){}
+  catch(e){r.want=0;r.fail=(r.fail||0)+1;r.err=(e&&e.message)||'';if(r.err==='nofile')r.fail=3;if(task)try{task.cancel();}catch(_){}
    if(c)c.width=c.height=0;
    if(r.fail>=2)r.low=1;
    if(e&&e.message==='slow'){const q=PDFS.get(j.pf);PDFS.delete(j.pf);if(q)q.then(d=>d.destroy&&d.destroy()).catch(()=>{});}
@@ -1661,7 +1662,7 @@ async function refreshOpen(ids){if(!nb)return;const key=i=>JSON.stringify(i);
  updateBar();}
 
 /* ---------- Google: lock screen + Drive sync ---------- */
-const APPV=87,CFG=window.QUIRE||{},GSI='https://accounts.google.com/gsi/client';
+const APPV=88,CFG=window.QUIRE||{},GSI='https://accounts.google.com/gsi/client';
 const unlocked=()=>{try{return localStorage.getItem('quire-unlocked')==='1';}catch(e){return false;}};
 function mergeLib(remote){const del=Object.assign({},remote.deleted,lib.deleted),by=new Map();
  for(const b of lib.notebooks)by.set(b.id,b);
@@ -1725,7 +1726,7 @@ const Sync={token:null,exp:0,meta:null,q:null,busy:false,err:'',stale:false,
   if(j.files&&j.files.length){this.meta.folder=j.files[0].id;return;}
   const c=await(await this.api('drive/v3/files?fields=id',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:'Quire',mimeType:'application/vnd.google-apps.folder'})})).json();this.meta.folder=c.id;},
  async list(){const out=[];let tok='';do{const q=encodeURIComponent("'"+this.meta.folder+"' in parents and trashed=false");
-  const j=await(await this.api('drive/v3/files?q='+q+'&pageSize=1000&fields=nextPageToken,files(id,name,modifiedTime)'+(tok?'&pageToken='+encodeURIComponent(tok):''))).json();out.push(...(j.files||[]));tok=j.nextPageToken||'';}while(tok);return out;},
+  const j=await(await this.api('drive/v3/files?q='+q+'&pageSize=1000&fields=nextPageToken,files(id,name,modifiedTime,size,description)'+(tok?'&pageToken='+encodeURIComponent(tok):''))).json();out.push(...(j.files||[]));tok=j.nextPageToken||'';}while(tok);return out;},
  async upload(name,obj,id){const meta=id?{}:{name,parents:[this.meta.folder]},b='quire'+uid()+uid();
   const body=new Blob(['--'+b+'\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n'+JSON.stringify(meta)+'\r\n--'+b+'\r\nContent-Type: application/json\r\n\r\n',JSON.stringify(obj),'\r\n--'+b+'--']);
   const r=await this.api('upload/drive/v3/files'+(id?'/'+id:'')+'?uploadType=multipart&fields=id,modifiedTime',{method:id?'PATCH':'POST',headers:{'Content-Type':'multipart/related; boundary='+b},body});
@@ -1770,12 +1771,21 @@ const Sync={token:null,exp:0,meta:null,q:null,busy:false,err:'',stale:false,
   await Promise.all(Array.from({length:Math.min(n,tot)},w));this.prog='';this.pt=0;},
  async run(){if(this.busy||!this.on()||!this.valid())return;this.busy=true;this.err='';this.stage='Checking Drive';this.prog='';this.pn=this.pt=0;this.paint();let pulled=0,libIn=false;const seen=[];
   try{await this.ensureFolder();
-   const R=new Map((await this.list()).map(f=>[f.name.replace(/\.(json|pdf)$/,''),f])),F=this.meta.files,pulls=[],clash=[];let rl=null;
+   const all=await this.list(),R=new Map(),F=this.meta.files,pulls=[],clash=[];let rl=null;
+   // v88: Drive can hold two files with one name for a book: the real PDF and an empty one left by an upload that was cut off. Always take the one with something in it.
+   for(const f of all){const k=f.name.replace(/\.(json|pdf)$/,''),o=R.get(k);if(!o||!/\.pdf$/.test(f.name)||(+f.size||0)>(+o.size||0))R.set(k,f);}
    // First sync on this device: send only what Drive does not have. Never re-send a copy Drive already holds.
    if(!this.meta.inited){for(const k0 of await Store.keys()){const k=String(k0),f=R.get(k);if(k[0]==='~')continue;
      if(!f||k[0]==='p'||k==='lib')this.q.add(k);else if(!F[k])F[k]={id:f.id,m:f.modifiedTime};}
     this.meta.inited=true;await this.saveMeta();}
-   for(const[k,f]of R){const kn=F[k];if(kn&&kn.m===f.modifiedTime){kn.id=f.id;continue;}
+   for(const[k,f]of R){const kn=F[k];
+    if(k[0]==='f'&&/\.pdf$/.test(f.name)&&!(+f.size)){   // Drive only has the empty one. Fill it from this device, or from another book in Drive that is the same file. Never download it.
+     F[k]={id:f.id,m:''};let l=null;try{l=await Store.get(k);}catch(e){}
+     if(l&&l.exists&&l.data&&l.data.buf&&l.data.buf.byteLength)this.q.add(k);
+     else{this.q.delete(k);const tw=f.description&&all.find(g=>g!==f&&/\.pdf$/.test(g.name)&&+g.size&&g.description===f.description);
+      if(tw){try{const got=await this.download(tw.id,true);if(got.buf.byteLength){got.name=f.description;await Store._set(k,got);this.q.add(k);pulled++;}}catch(e){if(e.message==='auth')throw e;}}}
+     continue;}
+    if(kn&&kn.m===f.modifiedTime){kn.id=f.id;continue;}
     if(k==='lib'){rl=f;continue;}
     if(this.q.has(k)){if(k[0]==='p')clash.push([k,f]);else if(k[0]==='i'||k[0]==='f'){this.q.delete(k);F[k]={id:f.id,m:f.modifiedTime};}else F[k]={id:f.id,m:''};continue;}   // pictures never change: if Drive has it, do not send it again
     pulls.push([k,f]);}
@@ -1799,7 +1809,7 @@ const Sync={token:null,exp:0,meta:null,q:null,busy:false,err:'',stale:false,
    for(const k of Object.keys(F))if(!R.has(k)&&!this.q.has(k)){await Store._del(k);delete F[k];pulled++;}
    const one=async k=>{this.q.delete(k);try{const r=await Store.get(k),kn=F[k];
      if(!r.exists){if(kn&&kn.id)await this.api('drive/v3/files/'+kn.id,{method:'DELETE'});delete F[k];}
-     else{if(isPage(k)&&r.data.s)await Seen.note(k,r.data.s);const u=k[0]==='f'?await this.uploadBin(k+'.pdf',r.data,kn&&kn.id):await this.upload(k+'.json',r.data,kn&&kn.id);F[k]={id:u.id,m:u.modifiedTime};if(isPage(k)&&r.data.s)await Seen.note(k,r.data.s,true);}}catch(e){this.q.add(k);throw e;}};
+     else{if(isPage(k)&&r.data.s)await Seen.note(k,r.data.s);if(k[0]==='f'&&!(r.data.buf&&r.data.buf.byteLength))return;const u=k[0]==='f'?await this.uploadBin(k+'.pdf',r.data,kn&&kn.id):await this.upload(k+'.json',r.data,kn&&kn.id);F[k]={id:u.id,m:u.modifiedTime};if(isPage(k)&&r.data.s)await Seen.note(k,r.data.s,true);}}catch(e){this.q.add(k);throw e;}};
    const ups=[...this.q].filter(k=>k!=='lib');if(ups.length)this.stage='Sending notes to Drive';
    await this.pool(ups,5,one);if(this.q.has('lib'))await one('lib');
   }catch(e){this.err=e.message||'failed';if(e.message==='auth')this.err='';}
